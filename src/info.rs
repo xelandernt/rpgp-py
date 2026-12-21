@@ -1,4 +1,6 @@
 use crate::conversions::*;
+use crate::crypto::PublicKeyAlgorithm;
+use crate::types::RevocationKeyClass;
 use crate::*;
 use rsa::traits::PublicKeyParts;
 
@@ -70,24 +72,26 @@ pub(crate) fn payload_text_from_source(source: &[u8]) -> PyResult<String> {
     message.as_data_string().map_err(to_py_err)
 }
 
-pub(crate) fn literal_mode_from_source(source: &[u8]) -> PyResult<Option<String>> {
+pub(crate) fn literal_mode_from_source(source: &[u8]) -> PyResult<Option<PgpDataMode>> {
     let message = prepare_message_for_content(source).map_err(to_py_err)?;
     Ok(message
         .literal_data_header()
-        .map(|header| data_mode_name(header.mode())))
+        .map_err(to_py_err)?
+        .map(|header| header.mode()))
 }
 
 pub(crate) fn literal_filename_from_source(source: &[u8]) -> PyResult<Option<Vec<u8>>> {
     let message = prepare_message_for_content(source).map_err(to_py_err)?;
     Ok(message
         .literal_data_header()
+        .map_err(to_py_err)?
         .map(|header| header.file_name().to_vec()))
 }
 
 pub(crate) fn signature_count_from_source(source: &[u8]) -> PyResult<usize> {
     let message = prepare_message_for_content(source).map_err(to_py_err)?;
     match message {
-        PgpMessage::Signed { reader, .. } => Ok(reader.num_signatures()),
+        PgpMessage::Signed { reader, .. } => reader.num_signatures().map_err(to_py_err),
         PgpMessage::Encrypted { .. } => Err(to_py_err(
             "message must be decrypted before inspecting signatures",
         )),
@@ -98,7 +102,7 @@ pub(crate) fn signature_count_from_source(source: &[u8]) -> PyResult<usize> {
 pub(crate) fn one_pass_signature_count_from_source(source: &[u8]) -> PyResult<usize> {
     let message = prepare_message_for_content(source).map_err(to_py_err)?;
     match message {
-        PgpMessage::Signed { reader, .. } => Ok(reader.num_one_pass_signatures()),
+        PgpMessage::Signed { reader, .. } => reader.num_one_pass_signatures().map_err(to_py_err),
         PgpMessage::Encrypted { .. } => Err(to_py_err(
             "message must be decrypted before inspecting signatures",
         )),
@@ -109,7 +113,7 @@ pub(crate) fn one_pass_signature_count_from_source(source: &[u8]) -> PyResult<us
 pub(crate) fn regular_signature_count_from_source(source: &[u8]) -> PyResult<usize> {
     let message = prepare_message_for_content(source).map_err(to_py_err)?;
     match message {
-        PgpMessage::Signed { reader, .. } => Ok(reader.num_regular_signatures()),
+        PgpMessage::Signed { reader, .. } => reader.num_regular_signatures().map_err(to_py_err),
         PgpMessage::Encrypted { .. } => Err(to_py_err(
             "message must be decrypted before inspecting signatures",
         )),
@@ -179,46 +183,46 @@ pub(crate) fn public_params_kind_name(params: &PgpPublicParams) -> &'static str 
     }
 }
 
-pub(crate) fn curve_name_from_ecc_curve(curve: &ECCCurve) -> Option<&'static str> {
+pub(crate) fn curve_name_from_ecc_curve(curve: &PgpEccCurve) -> Option<&'static str> {
     match curve {
-        ECCCurve::Curve25519Legacy => Some("curve25519"),
-        ECCCurve::Ed25519Legacy => Some("ed25519"),
-        ECCCurve::P256 => Some("p256"),
-        ECCCurve::P384 => Some("p384"),
-        ECCCurve::P521 => Some("p521"),
-        ECCCurve::BrainpoolP256r1 => Some("brainpoolp256r1"),
-        ECCCurve::BrainpoolP384r1 => Some("brainpoolp384r1"),
-        ECCCurve::BrainpoolP512r1 => Some("brainpoolp512r1"),
-        ECCCurve::Secp256k1 => Some("secp256k1"),
-        ECCCurve::Unknown(_) => None,
+        PgpEccCurve::Curve25519Legacy => Some("curve25519"),
+        PgpEccCurve::Ed25519Legacy => Some("ed25519"),
+        PgpEccCurve::P256 => Some("p256"),
+        PgpEccCurve::P384 => Some("p384"),
+        PgpEccCurve::P521 => Some("p521"),
+        PgpEccCurve::BrainpoolP256r1 => Some("brainpoolp256r1"),
+        PgpEccCurve::BrainpoolP384r1 => Some("brainpoolp384r1"),
+        PgpEccCurve::BrainpoolP512r1 => Some("brainpoolp512r1"),
+        PgpEccCurve::Secp256k1 => Some("secp256k1"),
+        PgpEccCurve::Unknown(_) => None,
     }
 }
 
-pub(crate) fn curve_bit_length_from_ecc_curve(curve: &ECCCurve) -> Option<u16> {
+pub(crate) fn curve_bit_length_from_ecc_curve(curve: &PgpEccCurve) -> Option<u16> {
     match curve {
-        ECCCurve::Curve25519Legacy
-        | ECCCurve::Ed25519Legacy
-        | ECCCurve::P256
-        | ECCCurve::BrainpoolP256r1
-        | ECCCurve::Secp256k1 => Some(256),
-        ECCCurve::P384 | ECCCurve::BrainpoolP384r1 => Some(384),
-        ECCCurve::P521 => Some(521),
-        ECCCurve::BrainpoolP512r1 => Some(512),
-        ECCCurve::Unknown(_) => None,
+        PgpEccCurve::Curve25519Legacy
+        | PgpEccCurve::Ed25519Legacy
+        | PgpEccCurve::P256
+        | PgpEccCurve::BrainpoolP256r1
+        | PgpEccCurve::Secp256k1 => Some(256),
+        PgpEccCurve::P384 | PgpEccCurve::BrainpoolP384r1 => Some(384),
+        PgpEccCurve::P521 => Some(521),
+        PgpEccCurve::BrainpoolP512r1 => Some(512),
+        PgpEccCurve::Unknown(_) => None,
     }
 }
 
-pub(crate) fn curve_secret_key_length_from_ecc_curve(curve: &ECCCurve) -> Option<usize> {
+pub(crate) fn curve_secret_key_length_from_ecc_curve(curve: &PgpEccCurve) -> Option<usize> {
     match curve {
-        ECCCurve::Curve25519Legacy
-        | ECCCurve::Ed25519Legacy
-        | ECCCurve::P256
-        | ECCCurve::BrainpoolP256r1
-        | ECCCurve::Secp256k1 => Some(32),
-        ECCCurve::P384 | ECCCurve::BrainpoolP384r1 => Some(48),
-        ECCCurve::P521 => Some(66),
-        ECCCurve::BrainpoolP512r1 => Some(64),
-        ECCCurve::Unknown(_) => None,
+        PgpEccCurve::Curve25519Legacy
+        | PgpEccCurve::Ed25519Legacy
+        | PgpEccCurve::P256
+        | PgpEccCurve::BrainpoolP256r1
+        | PgpEccCurve::Secp256k1 => Some(32),
+        PgpEccCurve::P384 | PgpEccCurve::BrainpoolP384r1 => Some(48),
+        PgpEccCurve::P521 => Some(66),
+        PgpEccCurve::BrainpoolP512r1 => Some(64),
+        PgpEccCurve::Unknown(_) => None,
     }
 }
 
@@ -239,7 +243,7 @@ pub(crate) fn empty_public_params_info(kind: &str) -> PublicParamsInfo {
     }
 }
 
-pub(crate) fn set_curve_metadata(info: &mut PublicParamsInfo, curve: &ECCCurve) {
+pub(crate) fn set_curve_metadata(info: &mut PublicParamsInfo, curve: &PgpEccCurve) {
     info.curve = curve_name_from_ecc_curve(curve).map(str::to_string);
     info.curve_oid = Some(curve.oid_str());
     info.curve_alias = curve.alias().map(str::to_string);
@@ -260,19 +264,19 @@ pub(crate) fn public_params_info_from_params(params: &PgpPublicParams) -> Public
         }
         PgpPublicParams::ECDSA(params) => match params {
             PgpEcdsaPublicParams::P256 { .. } => {
-                set_curve_metadata(&mut info, &ECCCurve::P256);
+                set_curve_metadata(&mut info, &PgpEccCurve::P256);
                 info.is_supported = Some(true);
             }
             PgpEcdsaPublicParams::P384 { .. } => {
-                set_curve_metadata(&mut info, &ECCCurve::P384);
+                set_curve_metadata(&mut info, &PgpEccCurve::P384);
                 info.is_supported = Some(true);
             }
             PgpEcdsaPublicParams::P521 { .. } => {
-                set_curve_metadata(&mut info, &ECCCurve::P521);
+                set_curve_metadata(&mut info, &PgpEccCurve::P521);
                 info.is_supported = Some(true);
             }
             PgpEcdsaPublicParams::Secp256k1 { .. } => {
-                set_curve_metadata(&mut info, &ECCCurve::Secp256k1);
+                set_curve_metadata(&mut info, &PgpEccCurve::Secp256k1);
                 info.is_supported = Some(true);
             }
             PgpEcdsaPublicParams::Unsupported { curve, .. } => {
@@ -287,44 +291,44 @@ pub(crate) fn public_params_info_from_params(params: &PgpPublicParams) -> Public
                 ecdh_kdf_type,
                 ..
             } => {
-                set_curve_metadata(&mut info, &ECCCurve::Curve25519Legacy);
+                set_curve_metadata(&mut info, &PgpEccCurve::Curve25519Legacy);
                 info.is_supported = Some(true);
                 info.kdf_hash_algorithm = Some(normalized_algorithm_name(hash));
                 info.kdf_symmetric_algorithm = Some(normalized_algorithm_name(alg_sym));
                 info.kdf_type = Some(normalized_algorithm_name(ecdh_kdf_type));
             }
             PgpEcdhPublicParams::P256 { hash, alg_sym, .. } => {
-                set_curve_metadata(&mut info, &ECCCurve::P256);
+                set_curve_metadata(&mut info, &PgpEccCurve::P256);
                 info.is_supported = Some(true);
                 info.kdf_hash_algorithm = Some(normalized_algorithm_name(hash));
                 info.kdf_symmetric_algorithm = Some(normalized_algorithm_name(alg_sym));
             }
             PgpEcdhPublicParams::P384 { hash, alg_sym, .. } => {
-                set_curve_metadata(&mut info, &ECCCurve::P384);
+                set_curve_metadata(&mut info, &PgpEccCurve::P384);
                 info.is_supported = Some(true);
                 info.kdf_hash_algorithm = Some(normalized_algorithm_name(hash));
                 info.kdf_symmetric_algorithm = Some(normalized_algorithm_name(alg_sym));
             }
             PgpEcdhPublicParams::P521 { hash, alg_sym, .. } => {
-                set_curve_metadata(&mut info, &ECCCurve::P521);
+                set_curve_metadata(&mut info, &PgpEccCurve::P521);
                 info.is_supported = Some(true);
                 info.kdf_hash_algorithm = Some(normalized_algorithm_name(hash));
                 info.kdf_symmetric_algorithm = Some(normalized_algorithm_name(alg_sym));
             }
             PgpEcdhPublicParams::Brainpool256 { hash, alg_sym, .. } => {
-                set_curve_metadata(&mut info, &ECCCurve::BrainpoolP256r1);
+                set_curve_metadata(&mut info, &PgpEccCurve::BrainpoolP256r1);
                 info.is_supported = Some(true);
                 info.kdf_hash_algorithm = Some(normalized_algorithm_name(hash));
                 info.kdf_symmetric_algorithm = Some(normalized_algorithm_name(alg_sym));
             }
             PgpEcdhPublicParams::Brainpool384 { hash, alg_sym, .. } => {
-                set_curve_metadata(&mut info, &ECCCurve::BrainpoolP384r1);
+                set_curve_metadata(&mut info, &PgpEccCurve::BrainpoolP384r1);
                 info.is_supported = Some(true);
                 info.kdf_hash_algorithm = Some(normalized_algorithm_name(hash));
                 info.kdf_symmetric_algorithm = Some(normalized_algorithm_name(alg_sym));
             }
             PgpEcdhPublicParams::Brainpool512 { hash, alg_sym, .. } => {
-                set_curve_metadata(&mut info, &ECCCurve::BrainpoolP512r1);
+                set_curve_metadata(&mut info, &PgpEccCurve::BrainpoolP512r1);
                 info.is_supported = Some(true);
                 info.kdf_hash_algorithm = Some(normalized_algorithm_name(hash));
                 info.kdf_symmetric_algorithm = Some(normalized_algorithm_name(alg_sym));
@@ -336,7 +340,7 @@ pub(crate) fn public_params_info_from_params(params: &PgpPublicParams) -> Public
         },
         PgpPublicParams::EdDSALegacy(params) => match params {
             PgpEddsaLegacyPublicParams::Ed25519 { .. } => {
-                set_curve_metadata(&mut info, &ECCCurve::Ed25519Legacy);
+                set_curve_metadata(&mut info, &PgpEccCurve::Ed25519Legacy);
                 info.is_supported = Some(true);
             }
             PgpEddsaLegacyPublicParams::Unsupported { curve, .. } => {
@@ -345,11 +349,11 @@ pub(crate) fn public_params_info_from_params(params: &PgpPublicParams) -> Public
             }
         },
         PgpPublicParams::Ed25519(_) => {
-            set_curve_metadata(&mut info, &ECCCurve::Ed25519Legacy);
+            set_curve_metadata(&mut info, &PgpEccCurve::Ed25519Legacy);
             info.is_supported = Some(true);
         }
         PgpPublicParams::X25519(_) => {
-            set_curve_metadata(&mut info, &ECCCurve::Curve25519Legacy);
+            set_curve_metadata(&mut info, &PgpEccCurve::Curve25519Legacy);
             info.is_supported = Some(true);
         }
         _ => {}
@@ -413,40 +417,40 @@ pub(crate) fn user_attribute_image_format(attribute: &PgpUserAttribute) -> Optio
     }
 }
 
-pub(crate) fn signature_version_number(version: SignatureVersion) -> u8 {
+pub(crate) fn signature_version_number(version: PgpSignatureVersion) -> u8 {
     match version {
-        SignatureVersion::V2 => 2,
-        SignatureVersion::V3 => 3,
-        SignatureVersion::V4 => 4,
-        SignatureVersion::V5 => 5,
-        SignatureVersion::V6 => 6,
-        SignatureVersion::Other(value) => value,
+        PgpSignatureVersion::V2 => 2,
+        PgpSignatureVersion::V3 => 3,
+        PgpSignatureVersion::V4 => 4,
+        PgpSignatureVersion::V5 => 5,
+        PgpSignatureVersion::V6 => 6,
+        PgpSignatureVersion::Other(value) => value,
     }
 }
 
-pub(crate) fn signature_type_name(signature_type: SignatureType) -> String {
+pub(crate) fn signature_type_name(signature_type: PgpSignatureType) -> String {
     match signature_type {
-        SignatureType::Binary => "binary",
-        SignatureType::Text => "text",
-        SignatureType::Standalone => "standalone",
-        SignatureType::CertGeneric => "cert-generic",
-        SignatureType::CertPersona => "cert-persona",
-        SignatureType::CertCasual => "cert-casual",
-        SignatureType::CertPositive => "cert-positive",
-        SignatureType::SubkeyBinding => "subkey-binding",
-        SignatureType::KeyBinding => "primary-key-binding",
-        SignatureType::Key => "direct-key",
-        SignatureType::KeyRevocation => "key-revocation",
-        SignatureType::SubkeyRevocation => "subkey-revocation",
-        SignatureType::CertRevocation => "cert-revocation",
-        SignatureType::Timestamp => "timestamp",
-        SignatureType::ThirdParty => "third-party",
-        SignatureType::Other(_) => "other",
+        PgpSignatureType::Binary => "binary",
+        PgpSignatureType::Text => "text",
+        PgpSignatureType::Standalone => "standalone",
+        PgpSignatureType::CertGeneric => "cert-generic",
+        PgpSignatureType::CertPersona => "cert-persona",
+        PgpSignatureType::CertCasual => "cert-casual",
+        PgpSignatureType::CertPositive => "cert-positive",
+        PgpSignatureType::SubkeyBinding => "subkey-binding",
+        PgpSignatureType::KeyBinding => "primary-key-binding",
+        PgpSignatureType::Key => "direct-key",
+        PgpSignatureType::KeyRevocation => "key-revocation",
+        PgpSignatureType::SubkeyRevocation => "subkey-revocation",
+        PgpSignatureType::CertRevocation => "cert-revocation",
+        PgpSignatureType::Timestamp => "timestamp",
+        PgpSignatureType::ThirdParty => "third-party",
+        PgpSignatureType::Other(_) => "other",
     }
     .to_string()
 }
 
-pub(crate) fn signature_salt(signature: &Signature) -> Option<Vec<u8>> {
+pub(crate) fn signature_salt(signature: &PgpSignature) -> Option<Vec<u8>> {
     signature
         .config()
         .and_then(|config| match &config.version_specific {
@@ -485,34 +489,19 @@ pub(crate) fn notation_from_notation(notation: &PgpNotation) -> Notation {
     }
 }
 
-pub(crate) fn revocation_key_class_id(class: PgpRevocationKeyClass) -> u8 {
-    match class {
-        PgpRevocationKeyClass::Default => 0x80,
-        PgpRevocationKeyClass::Sensitive => 0xC0,
-    }
-}
-
-pub(crate) fn revocation_key_class_name(class: PgpRevocationKeyClass) -> &'static str {
-    match class {
-        PgpRevocationKeyClass::Default => "default",
-        PgpRevocationKeyClass::Sensitive => "sensitive",
-    }
-}
-
 pub(crate) fn revocation_key_from_revocation_key(
     revocation_key: &PgpRevocationKey,
 ) -> RevocationKey {
     RevocationKey {
-        class_id: revocation_key_class_id(revocation_key.class),
-        class_name: revocation_key_class_name(revocation_key.class).to_string(),
-        public_key_algorithm: public_key_algorithm_name(revocation_key.algorithm).to_string(),
+        class: revocation_key.class,
+        algorithm: revocation_key.algorithm,
         fingerprint: revocation_key.fingerprint.to_vec(),
     }
 }
 
 #[derive(Clone)]
 pub(crate) struct DecryptedSignature {
-    pub(crate) signature: Signature,
+    pub(crate) signature: PgpSignature,
     pub(crate) is_one_pass: bool,
 }
 
@@ -842,30 +831,25 @@ impl Notation {
 #[pyclass(module = "openpgp.types", from_py_object)]
 #[derive(Clone)]
 pub(crate) struct RevocationKey {
-    pub(crate) class_id: u8,
-    pub(crate) class_name: String,
-    pub(crate) public_key_algorithm: String,
+    pub(crate) class: PgpRevocationKeyClass,
+    pub(crate) algorithm: PgpPublicKeyAlgorithm,
     pub(crate) fingerprint: Vec<u8>,
 }
 
 #[pymethods]
 impl RevocationKey {
-    /// The numeric revocation-key class octet.
+    /// The revocation-key class; spelled ``class_`` because ``class`` is a Python keyword.
     #[getter]
-    fn class_id(&self) -> u8 {
-        self.class_id
-    }
-
-    /// The normalized revocation-key class name.
-    #[getter]
-    fn class_name(&self) -> String {
-        self.class_name.clone()
+    fn class_(&self) -> RevocationKeyClass {
+        RevocationKeyClass { inner: self.class }
     }
 
     /// The public-key algorithm carried by the revocation-key subpacket.
     #[getter]
-    fn public_key_algorithm(&self) -> String {
-        self.public_key_algorithm.clone()
+    fn algorithm(&self) -> PublicKeyAlgorithm {
+        PublicKeyAlgorithm {
+            inner: self.algorithm,
+        }
     }
 
     /// The raw revocation-key fingerprint bytes carried by the signature subpacket.
@@ -876,9 +860,12 @@ impl RevocationKey {
 
     fn __repr__(&self) -> String {
         format!(
-            "RevocationKey(class_name='{}', public_key_algorithm='{}', fingerprint_len={})",
-            self.class_name,
-            self.public_key_algorithm,
+            "RevocationKey(class_='{}', algorithm='{}', fingerprint_len={})",
+            match self.class {
+                PgpRevocationKeyClass::Default => "default",
+                PgpRevocationKeyClass::Sensitive => "sensitive",
+            },
+            public_key_algorithm_name(self.algorithm),
             self.fingerprint.len()
         )
     }

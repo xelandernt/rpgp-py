@@ -8,23 +8,22 @@ use pgp::{
     },
     types::CompressionAlgorithm as PgpCompressionAlgorithm,
 };
-use pyo3::{basic::CompareOp, prelude::*};
+use pyo3::{basic::CompareOp, prelude::*, types::PyAny};
 
-use crate::{conversions::normalized_algorithm_name, to_py_err};
+use crate::{
+    conversions::{eq_richcmp, normalized_algorithm_name, py_hash},
+    to_py_err,
+};
 
 /// Hash algorithm backed by rPGP's ``HashAlgorithm``.
-#[pyclass(
-    module = "openpgp.crypto.hash",
-    name = "HashAlgorithm",
-    skip_from_py_object
-)]
+#[pyclass(module = "openpgp.crypto.hash", skip_from_py_object)]
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) struct PyHashAlgorithm {
+pub(crate) struct HashAlgorithm {
     pub(crate) inner: PgpHashAlgorithm,
 }
 
 #[pymethods]
-impl PyHashAlgorithm {
+impl HashAlgorithm {
     #[new]
     fn new(value: u8) -> Self {
         Self {
@@ -135,28 +134,24 @@ impl PyHashAlgorithm {
         format!("HashAlgorithm('{}')", self.value())
     }
 
-    fn __richcmp__(&self, other: PyRef<'_, Self>, op: CompareOp) -> bool {
-        match op {
-            CompareOp::Eq => self.inner == other.inner,
-            CompareOp::Ne => self.inner != other.inner,
-            _ => false,
-        }
+    fn __hash__(&self) -> u64 {
+        py_hash(self.id())
+    }
+
+    fn __richcmp__(&self, other: PyRef<'_, Self>, op: CompareOp, py: Python<'_>) -> Py<PyAny> {
+        eq_richcmp(py, self.inner == other.inner, op)
     }
 }
 
 /// Symmetric algorithm backed by rPGP's ``SymmetricKeyAlgorithm``.
-#[pyclass(
-    module = "openpgp.crypto.sym",
-    name = "SymmetricKeyAlgorithm",
-    skip_from_py_object
-)]
+#[pyclass(module = "openpgp.crypto.sym", skip_from_py_object)]
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) struct PySymmetricKeyAlgorithm {
+pub(crate) struct SymmetricKeyAlgorithm {
     pub(crate) inner: PgpSymmetricKeyAlgorithm,
 }
 
 #[pymethods]
-impl PySymmetricKeyAlgorithm {
+impl SymmetricKeyAlgorithm {
     #[new]
     fn new(value: u8) -> Self {
         Self {
@@ -302,28 +297,24 @@ impl PySymmetricKeyAlgorithm {
         format!("SymmetricKeyAlgorithm('{}')", self.value())
     }
 
-    fn __richcmp__(&self, other: PyRef<'_, Self>, op: CompareOp) -> bool {
-        match op {
-            CompareOp::Eq => self.inner == other.inner,
-            CompareOp::Ne => self.inner != other.inner,
-            _ => false,
-        }
+    fn __hash__(&self) -> u64 {
+        py_hash(self.id())
+    }
+
+    fn __richcmp__(&self, other: PyRef<'_, Self>, op: CompareOp, py: Python<'_>) -> Py<PyAny> {
+        eq_richcmp(py, self.inner == other.inner, op)
     }
 }
 
 /// AEAD algorithm backed by rPGP's ``AeadAlgorithm``.
-#[pyclass(
-    module = "openpgp.crypto.aead",
-    name = "AeadAlgorithm",
-    skip_from_py_object
-)]
+#[pyclass(module = "openpgp.crypto.aead", skip_from_py_object)]
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) struct PyAeadAlgorithm {
+pub(crate) struct AeadAlgorithm {
     pub(crate) inner: PgpAeadAlgorithm,
 }
 
 #[pymethods]
-impl PyAeadAlgorithm {
+impl AeadAlgorithm {
     #[new]
     fn new(value: u8) -> Self {
         Self {
@@ -379,11 +370,11 @@ impl PyAeadAlgorithm {
         self.inner.into()
     }
 
-    fn nonce_size(&self) -> usize {
+    fn nonce_size(&self) -> Option<usize> {
         self.inner.nonce_size()
     }
 
-    fn iv_size(&self) -> usize {
+    fn iv_size(&self) -> Option<usize> {
         self.inner.iv_size()
     }
 
@@ -403,28 +394,24 @@ impl PyAeadAlgorithm {
         format!("AeadAlgorithm('{}')", self.value())
     }
 
-    fn __richcmp__(&self, other: PyRef<'_, Self>, op: CompareOp) -> bool {
-        match op {
-            CompareOp::Eq => self.inner == other.inner,
-            CompareOp::Ne => self.inner != other.inner,
-            _ => false,
-        }
+    fn __hash__(&self) -> u64 {
+        py_hash(self.id())
+    }
+
+    fn __richcmp__(&self, other: PyRef<'_, Self>, op: CompareOp, py: Python<'_>) -> Py<PyAny> {
+        eq_richcmp(py, self.inner == other.inner, op)
     }
 }
 
 /// RFC 9580 AEAD chunk size backed by rPGP's ``ChunkSize``.
-#[pyclass(
-    module = "openpgp.crypto.aead",
-    name = "ChunkSize",
-    skip_from_py_object
-)]
+#[pyclass(module = "openpgp.crypto.aead", skip_from_py_object)]
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) struct PyChunkSize {
-    inner: PgpChunkSize,
+pub(crate) struct ChunkSize {
+    pub(crate) inner: PgpChunkSize,
 }
 
 #[pymethods]
-impl PyChunkSize {
+impl ChunkSize {
     #[new]
     #[pyo3(signature = (value=6))]
     fn new(value: u8) -> PyResult<Self> {
@@ -489,6 +476,10 @@ impl PyChunkSize {
         )
     }
 
+    fn __hash__(&self) -> u64 {
+        py_hash(self.value())
+    }
+
     fn __richcmp__(&self, other: PyRef<'_, Self>, op: CompareOp) -> bool {
         match op {
             CompareOp::Eq => self.inner == other.inner,
@@ -502,18 +493,14 @@ impl PyChunkSize {
 }
 
 /// Public-key algorithm backed by rPGP's ``PublicKeyAlgorithm``.
-#[pyclass(
-    module = "openpgp.crypto.public_key",
-    name = "PublicKeyAlgorithm",
-    skip_from_py_object
-)]
+#[pyclass(module = "openpgp.crypto.public_key", skip_from_py_object)]
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) struct PyPublicKeyAlgorithm {
+pub(crate) struct PublicKeyAlgorithm {
     pub(crate) inner: PgpPublicKeyAlgorithm,
 }
 
 #[pymethods]
-impl PyPublicKeyAlgorithm {
+impl PublicKeyAlgorithm {
     #[new]
     fn new(value: u8) -> Self {
         Self {
@@ -716,24 +703,24 @@ impl PyPublicKeyAlgorithm {
         format!("PublicKeyAlgorithm('{}')", self.value())
     }
 
-    fn __richcmp__(&self, other: PyRef<'_, Self>, op: CompareOp) -> bool {
-        match op {
-            CompareOp::Eq => self.inner == other.inner,
-            CompareOp::Ne => self.inner != other.inner,
-            _ => false,
-        }
+    fn __hash__(&self) -> u64 {
+        py_hash(self.id())
+    }
+
+    fn __richcmp__(&self, other: PyRef<'_, Self>, op: CompareOp, py: Python<'_>) -> Py<PyAny> {
+        eq_richcmp(py, self.inner == other.inner, op)
     }
 }
 
 /// Elliptic curve backed by rPGP's ``ECCCurve``.
-#[pyclass(module = "openpgp.crypto.ecc_curve", name = "ECCCurve", from_py_object)]
+#[pyclass(module = "openpgp.crypto.ecc_curve", from_py_object)]
 #[derive(Clone, PartialEq, Eq)]
-pub(crate) struct PyEccCurve {
+pub(crate) struct ECCCurve {
     pub(crate) inner: PgpEccCurve,
 }
 
 #[pymethods]
-impl PyEccCurve {
+impl ECCCurve {
     #[classattr]
     #[pyo3(name = "Curve25519Legacy")]
     fn curve25519_legacy() -> Self {
@@ -851,20 +838,20 @@ impl PyEccCurve {
         self.inner.alias()
     }
 
-    fn pubkey_algo(&self) -> Option<PyPublicKeyAlgorithm> {
+    fn pubkey_algo(&self) -> Option<PublicKeyAlgorithm> {
         self.inner
             .pubkey_algo()
-            .map(|inner| PyPublicKeyAlgorithm { inner })
+            .map(|inner| PublicKeyAlgorithm { inner })
     }
 
-    fn hash_algo(&self) -> PyResult<PyHashAlgorithm> {
-        Ok(PyHashAlgorithm {
+    fn hash_algo(&self) -> PyResult<HashAlgorithm> {
+        Ok(HashAlgorithm {
             inner: self.inner.hash_algo().map_err(to_py_err)?,
         })
     }
 
-    fn sym_algo(&self) -> PyResult<PySymmetricKeyAlgorithm> {
-        Ok(PySymmetricKeyAlgorithm {
+    fn sym_algo(&self) -> PyResult<SymmetricKeyAlgorithm> {
+        Ok(SymmetricKeyAlgorithm {
             inner: self.inner.sym_algo().map_err(to_py_err)?,
         })
     }
@@ -877,28 +864,24 @@ impl PyEccCurve {
         format!("ECCCurve('{}')", self.value())
     }
 
-    fn __richcmp__(&self, other: PyRef<'_, Self>, op: CompareOp) -> bool {
-        match op {
-            CompareOp::Eq => self.inner == other.inner,
-            CompareOp::Ne => self.inner != other.inner,
-            _ => false,
-        }
+    fn __hash__(&self) -> u64 {
+        py_hash(self.value())
+    }
+
+    fn __richcmp__(&self, other: PyRef<'_, Self>, op: CompareOp, py: Python<'_>) -> Py<PyAny> {
+        eq_richcmp(py, self.inner == other.inner, op)
     }
 }
 
 /// Compression algorithm backed by rPGP's ``CompressionAlgorithm``.
-#[pyclass(
-    module = "openpgp.types",
-    name = "CompressionAlgorithm",
-    skip_from_py_object
-)]
+#[pyclass(module = "openpgp.types", skip_from_py_object)]
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) struct PyCompressionAlgorithm {
+pub(crate) struct CompressionAlgorithm {
     pub(crate) inner: PgpCompressionAlgorithm,
 }
 
 #[pymethods]
-impl PyCompressionAlgorithm {
+impl CompressionAlgorithm {
     #[new]
     fn new(value: u8) -> Self {
         Self {
@@ -982,11 +965,11 @@ impl PyCompressionAlgorithm {
         format!("CompressionAlgorithm('{}')", self.value())
     }
 
-    fn __richcmp__(&self, other: PyRef<'_, Self>, op: CompareOp) -> bool {
-        match op {
-            CompareOp::Eq => self.inner == other.inner,
-            CompareOp::Ne => self.inner != other.inner,
-            _ => false,
-        }
+    fn __hash__(&self) -> u64 {
+        py_hash(self.id())
+    }
+
+    fn __richcmp__(&self, other: PyRef<'_, Self>, op: CompareOp, py: Python<'_>) -> Py<PyAny> {
+        eq_richcmp(py, self.inner == other.inner, op)
     }
 }

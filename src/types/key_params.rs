@@ -1,25 +1,22 @@
 use crate::conversions::*;
-use crate::crypto::{PyAeadAlgorithm, PyHashAlgorithm, PySymmetricKeyAlgorithm};
+use crate::crypto::{AeadAlgorithm, HashAlgorithm, SymmetricKeyAlgorithm};
 use crate::serialization::{exact_or_random_array, exact_or_random_vec};
 use crate::*;
+use pyo3::{Borrowed, types::PyAny};
 
 /// Packet-header framing for transferable key packets.
 ///
 /// RFC 9580 distinguishes between the legacy "old" header format and the current "new" header
 /// format. rPGP exposes this via `types::PacketHeaderVersion`; the key builders use the selected
 /// value when serializing primary-key and subkey packets.
-#[pyclass(
-    module = "openpgp.types",
-    name = "PacketHeaderVersion",
-    skip_from_py_object
-)]
+#[pyclass(module = "openpgp.types", skip_from_py_object)]
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) struct PyPacketHeaderVersion {
+pub(crate) struct PacketHeaderVersion {
     pub(crate) inner: PgpPacketHeaderVersion,
 }
 
 #[pymethods]
-impl PyPacketHeaderVersion {
+impl PacketHeaderVersion {
     #[staticmethod]
     fn old() -> Self {
         Self {
@@ -41,35 +38,58 @@ impl PyPacketHeaderVersion {
         packet_header_version_name(self.inner)
     }
 
-    fn __richcmp__(&self, other: PyRef<'_, Self>, op: CompareOp) -> bool {
-        match op {
-            CompareOp::Eq => self.inner == other.inner,
-            CompareOp::Ne => self.inner != other.inner,
-            _ => false,
-        }
+    fn __richcmp__(&self, other: PyRef<'_, Self>, op: CompareOp, py: Python<'_>) -> Py<PyAny> {
+        eq_richcmp(py, self.inner == other.inner, op)
+    }
+
+    fn __str__(&self) -> &'static str {
+        self.name()
+    }
+
+    fn __hash__(&self) -> u64 {
+        py_hash(self.name())
     }
 
     fn __repr__(&self) -> String {
         format!("PacketHeaderVersion.{}()", self.name())
     }
 }
-#[pyclass(module = "openpgp.types", name = "StringToKey", from_py_object)]
+
+/// A ``PacketHeaderVersion`` or its ``"old"`` / ``"new"`` name.
+pub(crate) struct PacketHeaderVersionInput(pub(crate) PgpPacketHeaderVersion);
+
+impl FromPyObject<'_, '_> for PacketHeaderVersionInput {
+    type Error = PyErr;
+
+    fn extract(object: Borrowed<'_, '_, PyAny>) -> Result<Self, Self::Error> {
+        if let Ok(version) = object.extract::<PyRef<'_, PacketHeaderVersion>>() {
+            return Ok(Self(version.inner));
+        }
+        match object.extract::<String>()?.as_str() {
+            "old" => Ok(Self(PgpPacketHeaderVersion::Old)),
+            "new" => Ok(Self(PgpPacketHeaderVersion::New)),
+            _ => Err(to_py_err("packet_version must be 'old' or 'new'")),
+        }
+    }
+}
+
+#[pyclass(module = "openpgp.types", from_py_object)]
 #[derive(Clone)]
-pub(crate) struct PyStringToKey {
+pub(crate) struct StringToKey {
     pub(crate) inner: PgpStringToKey,
 }
 
 #[pymethods]
-impl PyStringToKey {
+impl StringToKey {
     /// Create an iterated-and-salted S2K specifier (type 3).
     ///
     /// ``count`` is the encoded iteration-count octet from RFC 9580 section 3.7.1.3.
     #[staticmethod]
-    #[pyo3(signature = (hash_algorithm, count, salt=None))]
-    fn iterated(hash_algorithm: NameInput, count: u8, salt: Option<&[u8]>) -> PyResult<Self> {
+    #[pyo3(signature = (hash_alg, count, salt=None))]
+    fn iterated(hash_alg: HashAlgorithmInput, count: u8, salt: Option<&[u8]>) -> PyResult<Self> {
         Ok(Self {
             inner: PgpStringToKey::IteratedAndSalted {
-                hash_alg: hash_algorithm_from_name(hash_algorithm.as_ref())?,
+                hash_alg: hash_alg.0,
                 salt: exact_or_random_array::<8>(salt, "salt")?,
                 count,
             },
@@ -109,26 +129,14 @@ impl PyStringToKey {
         string_to_key_kind_name(&self.inner).to_string()
     }
 
-    /// Return the hash algorithm name for hash-based S2K variants, if present.
+    /// Return the hash algorithm for hash-based S2K variants, if present.
     #[getter]
-    fn hash_algorithm(&self) -> Option<String> {
+    fn hash_alg(&self) -> Option<HashAlgorithm> {
         match &self.inner {
             PgpStringToKey::Simple { hash_alg }
             | PgpStringToKey::Salted { hash_alg, .. }
             | PgpStringToKey::IteratedAndSalted { hash_alg, .. } => {
-                Some(normalized_algorithm_name(hash_alg))
-            }
-            _ => None,
-        }
-    }
-
-    #[getter]
-    fn hash_algorithm_type(&self) -> Option<PyHashAlgorithm> {
-        match &self.inner {
-            PgpStringToKey::Simple { hash_alg }
-            | PgpStringToKey::Salted { hash_alg, .. }
-            | PgpStringToKey::IteratedAndSalted { hash_alg, .. } => {
-                Some(PyHashAlgorithm { inner: *hash_alg })
+                Some(HashAlgorithm { inner: *hash_alg })
             }
             _ => None,
         }
@@ -191,36 +199,36 @@ impl PyStringToKey {
 }
 
 /// Parsed or constructed secret-key protection parameters (RFC 9580 section 3.7.2).
-#[pyclass(module = "openpgp.types", name = "S2kParams", from_py_object)]
+#[pyclass(module = "openpgp.types", from_py_object)]
 #[derive(Clone)]
-pub(crate) struct PyS2kParams {
+pub(crate) struct S2kParams {
     pub(crate) inner: PgpS2kParams,
 }
 
 #[pymethods]
-impl PyS2kParams {
+impl S2kParams {
     /// Create CFB-based secret-key protection parameters (usage 254).
     ///
     /// RFC 9580 forbids combining Argon2 S2K with non-AEAD usage modes.
     #[staticmethod]
-    #[pyo3(signature = (symmetric_algorithm, string_to_key, iv=None))]
+    #[pyo3(signature = (sym_alg, s2k, iv=None))]
     fn cfb(
-        symmetric_algorithm: NameInput,
-        string_to_key: PyRef<'_, PyStringToKey>,
+        sym_alg: SymmetricKeyAlgorithmInput,
+        s2k: PyRef<'_, StringToKey>,
         iv: Option<&[u8]>,
     ) -> PyResult<Self> {
-        if matches!(&string_to_key.inner, PgpStringToKey::Argon2 { .. }) {
+        if matches!(&s2k.inner, PgpStringToKey::Argon2 { .. }) {
             return Err(to_py_err(
                 "Argon2 String-to-Key may only be used with AEAD S2K parameters",
             ));
         }
 
-        let sym_alg = symmetric_algorithm_from_name(symmetric_algorithm.as_ref())?;
+        let sym_alg = sym_alg.0;
         let iv = exact_or_random_vec(iv, sym_alg.block_size(), "iv")?;
         Ok(Self {
             inner: PgpS2kParams::Cfb {
                 sym_alg,
-                s2k: string_to_key.inner.clone(),
+                s2k: s2k.inner.clone(),
                 iv: iv.into(),
             },
         })
@@ -228,21 +236,24 @@ impl PyS2kParams {
 
     /// Create AEAD-based secret-key protection parameters (usage 253).
     #[staticmethod]
-    #[pyo3(signature = (symmetric_algorithm, aead_algorithm, string_to_key, nonce=None))]
+    #[pyo3(signature = (sym_alg, aead_mode, s2k, nonce=None))]
     fn aead(
-        symmetric_algorithm: NameInput,
-        aead_algorithm: NameInput,
-        string_to_key: PyRef<'_, PyStringToKey>,
+        sym_alg: SymmetricKeyAlgorithmInput,
+        aead_mode: AeadAlgorithmInput,
+        s2k: PyRef<'_, StringToKey>,
         nonce: Option<&[u8]>,
     ) -> PyResult<Self> {
-        let sym_alg = symmetric_algorithm_from_name(symmetric_algorithm.as_ref())?;
-        let aead_mode = aead_algorithm_from_name(aead_algorithm.as_ref())?;
-        let nonce = exact_or_random_vec(nonce, aead_mode.nonce_size(), "nonce")?;
+        let sym_alg = sym_alg.0;
+        let aead_mode = aead_mode.0;
+        let nonce_size = aead_mode
+            .nonce_size()
+            .ok_or_else(|| to_py_err("aead algorithm has no known nonce size"))?;
+        let nonce = exact_or_random_vec(nonce, nonce_size, "nonce")?;
         Ok(Self {
             inner: PgpS2kParams::Aead {
                 sym_alg,
                 aead_mode,
-                s2k: string_to_key.inner.clone(),
+                s2k: s2k.inner.clone(),
                 nonce: nonce.into(),
             },
         })
@@ -262,55 +273,34 @@ impl PyS2kParams {
 
     /// Return the symmetric algorithm used to encrypt the secret material, if present.
     #[getter]
-    fn symmetric_algorithm(&self) -> Option<String> {
+    fn sym_alg(&self) -> Option<SymmetricKeyAlgorithm> {
         match &self.inner {
             PgpS2kParams::Unprotected => None,
             PgpS2kParams::LegacyCfb { sym_alg, .. }
             | PgpS2kParams::Aead { sym_alg, .. }
             | PgpS2kParams::Cfb { sym_alg, .. }
             | PgpS2kParams::MalleableCfb { sym_alg, .. } => {
-                Some(normalized_algorithm_name(sym_alg))
+                Some(SymmetricKeyAlgorithm { inner: *sym_alg })
             }
         }
     }
 
+    /// Return the AEAD algorithm for AEAD-protected secret material, if present.
     #[getter]
-    fn symmetric_algorithm_type(&self) -> Option<PySymmetricKeyAlgorithm> {
+    fn aead_mode(&self) -> Option<AeadAlgorithm> {
         match &self.inner {
-            PgpS2kParams::Unprotected => None,
-            PgpS2kParams::LegacyCfb { sym_alg, .. }
-            | PgpS2kParams::Aead { sym_alg, .. }
-            | PgpS2kParams::Cfb { sym_alg, .. }
-            | PgpS2kParams::MalleableCfb { sym_alg, .. } => {
-                Some(PySymmetricKeyAlgorithm { inner: *sym_alg })
-            }
-        }
-    }
-
-    /// Return the AEAD algorithm name for AEAD-protected secret material, if present.
-    #[getter]
-    fn aead_algorithm(&self) -> Option<String> {
-        match &self.inner {
-            PgpS2kParams::Aead { aead_mode, .. } => Some(normalized_algorithm_name(aead_mode)),
-            _ => None,
-        }
-    }
-
-    #[getter]
-    fn aead_algorithm_type(&self) -> Option<PyAeadAlgorithm> {
-        match &self.inner {
-            PgpS2kParams::Aead { aead_mode, .. } => Some(PyAeadAlgorithm { inner: *aead_mode }),
+            PgpS2kParams::Aead { aead_mode, .. } => Some(AeadAlgorithm { inner: *aead_mode }),
             _ => None,
         }
     }
 
     /// Return the wrapped String-to-Key specifier, if this usage mode carries one.
     #[getter]
-    fn string_to_key(&self) -> Option<PyStringToKey> {
+    fn s2k(&self) -> Option<StringToKey> {
         match &self.inner {
             PgpS2kParams::Aead { s2k, .. }
             | PgpS2kParams::Cfb { s2k, .. }
-            | PgpS2kParams::MalleableCfb { s2k, .. } => Some(PyStringToKey { inner: s2k.clone() }),
+            | PgpS2kParams::MalleableCfb { s2k, .. } => Some(StringToKey { inner: s2k.clone() }),
             _ => None,
         }
     }

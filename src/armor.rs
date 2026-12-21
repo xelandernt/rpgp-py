@@ -14,7 +14,7 @@ use pyo3::{
     types::{PyAny, PyBytes},
 };
 
-use crate::{Headers, to_py_err};
+use crate::{Headers, conversions::eq_richcmp, to_py_err};
 
 struct ByteSource<'a>(&'a [u8]);
 
@@ -46,14 +46,14 @@ fn armored_input(source: &Bound<'_, PyAny>) -> PyResult<Vec<u8>> {
 }
 
 /// OpenSSL PKCS#1 armor key type backed by rPGP's ``PKCS1Type``.
-#[pyclass(module = "openpgp.armor", name = "PKCS1Type", skip_from_py_object)]
+#[pyclass(module = "openpgp.armor", skip_from_py_object)]
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Pkcs1Type {
+pub(crate) struct PKCS1Type {
     inner: PgpPkcs1Type,
 }
 
 #[pymethods]
-impl Pkcs1Type {
+impl PKCS1Type {
     #[classattr]
     #[pyo3(name = "RSA")]
     fn rsa() -> Self {
@@ -86,17 +86,13 @@ impl Pkcs1Type {
         format!("PKCS1Type.{}", self.inner)
     }
 
-    fn __richcmp__(&self, other: PyRef<'_, Self>, op: CompareOp) -> bool {
-        match op {
-            CompareOp::Eq => self.inner == other.inner,
-            CompareOp::Ne => self.inner != other.inner,
-            _ => false,
-        }
+    fn __richcmp__(&self, other: PyRef<'_, Self>, op: CompareOp, py: Python<'_>) -> Py<PyAny> {
+        eq_richcmp(py, self.inner == other.inner, op)
     }
 }
 
 /// ASCII armor block type backed by rPGP's ``BlockType``.
-#[pyclass(module = "openpgp.armor", name = "BlockType", skip_from_py_object)]
+#[pyclass(module = "openpgp.armor", skip_from_py_object)]
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) struct BlockType {
     pub(crate) inner: PgpBlockType,
@@ -185,14 +181,14 @@ impl BlockType {
     }
 
     #[staticmethod]
-    fn public_key_pkcs1(typ: PyRef<'_, Pkcs1Type>) -> Self {
+    fn public_key_pkcs1(typ: PyRef<'_, PKCS1Type>) -> Self {
         Self {
             inner: PgpBlockType::PublicKeyPKCS1(typ.inner),
         }
     }
 
     #[staticmethod]
-    fn private_key_pkcs1(typ: PyRef<'_, Pkcs1Type>) -> Self {
+    fn private_key_pkcs1(typ: PyRef<'_, PKCS1Type>) -> Self {
         Self {
             inner: PgpBlockType::PrivateKeyPKCS1(typ.inner),
         }
@@ -232,21 +228,13 @@ impl BlockType {
         format!("BlockType(name='{}')", self.name())
     }
 
-    fn __richcmp__(&self, other: PyRef<'_, Self>, op: CompareOp) -> bool {
-        match op {
-            CompareOp::Eq => self.inner == other.inner,
-            CompareOp::Ne => self.inner != other.inner,
-            _ => false,
-        }
+    fn __richcmp__(&self, other: PyRef<'_, Self>, op: CompareOp, py: Python<'_>) -> Py<PyAny> {
+        eq_richcmp(py, self.inner == other.inner, op)
     }
 }
 
 /// CRC24 result returned by rPGP's armor reader.
-#[pyclass(
-    module = "openpgp.armor",
-    name = "ArmorCrc24Status",
-    skip_from_py_object
-)]
+#[pyclass(module = "openpgp.armor", skip_from_py_object)]
 #[derive(Clone, Copy)]
 pub(crate) struct ArmorCrc24Status {
     inner: PgpArmorCrc24Status,
@@ -295,7 +283,7 @@ impl ArmorCrc24Status {
 }
 
 /// Configuration for rPGP's armor reader.
-#[pyclass(module = "openpgp.armor", name = "DearmorOptions", skip_from_py_object)]
+#[pyclass(module = "openpgp.armor", skip_from_py_object)]
 #[derive(Clone, Copy)]
 pub(crate) struct DearmorOptions {
     pub(crate) inner: PgpDearmorOptions,
@@ -339,7 +327,7 @@ impl DearmorOptions {
 }
 
 /// Eager Python view over rPGP's streaming ``Dearmor`` reader.
-#[pyclass(module = "openpgp.armor", name = "Dearmor")]
+#[pyclass(module = "openpgp.armor")]
 pub(crate) struct Dearmor {
     data: Vec<u8>,
     position: usize,

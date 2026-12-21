@@ -1,7 +1,7 @@
 use crate::{
     info::{UserAttribute, user_attribute_kind_name},
     packet::{
-        PublicSubkey, SecretSubkey, Signature, key_packets::public_subkey_packet_object,
+        PublicSubkey, SecretSubkey, Signature, UserId, key_packets::public_subkey_packet_object,
         key_packets::secret_subkey_packet_object, signatures::signature_packet_from_raw,
     },
 };
@@ -17,7 +17,7 @@ use pyo3::prelude::*;
 #[pyclass(module = "openpgp.types", skip_from_py_object)]
 #[derive(Clone)]
 pub(crate) struct SignedUser {
-    id: String,
+    id: UserId,
     signatures: Vec<Signature>,
     is_primary: bool,
 }
@@ -25,12 +25,7 @@ pub(crate) struct SignedUser {
 #[pymethods]
 impl SignedUser {
     #[getter]
-    fn id(&self) -> String {
-        self.id.clone()
-    }
-
-    #[getter]
-    fn user_id(&self) -> String {
+    fn id(&self) -> UserId {
         self.id.clone()
     }
 
@@ -47,7 +42,7 @@ impl SignedUser {
     fn __repr__(&self) -> String {
         format!(
             "SignedUser(id={:?}, signature_count={})",
-            self.id,
+            String::from_utf8_lossy(self.id.inner.id()),
             self.signatures.len()
         )
     }
@@ -55,7 +50,9 @@ impl SignedUser {
 
 fn signed_user_from_raw(user: &PgpSignedUser) -> SignedUser {
     SignedUser {
-        id: String::from_utf8_lossy(user.id.id()).into_owned(),
+        id: UserId {
+            inner: user.id.clone(),
+        },
         signatures: user
             .signatures
             .iter()
@@ -76,11 +73,6 @@ pub(crate) struct SignedUserAttribute {
 impl SignedUserAttribute {
     #[getter]
     fn attr(&self) -> UserAttribute {
-        self.attr.clone()
-    }
-
-    #[getter]
-    fn user_attribute(&self) -> UserAttribute {
         self.attr.clone()
     }
 

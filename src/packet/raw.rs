@@ -9,14 +9,14 @@ use pgp::{
     },
     ser::Serialize,
 };
-use pyo3::{prelude::*, types::PyAny};
+use pyo3::{basic::CompareOp, prelude::*, types::PyAny};
 
 use crate::{
-    conversions::normalized_algorithm_name,
-    crypto::{PyCompressionAlgorithm, PyHashAlgorithm, PyPublicKeyAlgorithm},
+    conversions::{eq_richcmp, py_hash},
+    crypto::{CompressionAlgorithm, HashAlgorithm, PublicKeyAlgorithm},
     info::UserAttribute,
-    info::{public_key_algorithm_name, signature_type_name},
     packet::{
+        SignatureType,
         encrypted::{
             PublicKeyEncryptedSessionKey, SymKeyEncryptedSessionKey,
             encrypted_data_packet_from_packet, encrypted_data_packet_object,
@@ -29,7 +29,7 @@ use crate::{
     },
     serialization::serialize_packet_with_header,
     to_py_err,
-    types::{PyPacketLength, PyTag},
+    types::{PacketHeaderVersion, PacketHeaderVersionInput, PacketLength, Tag},
 };
 
 fn packet_kind(packet: &PgpPacket) -> &'static str {
@@ -92,26 +92,13 @@ pub(crate) struct CompressedData {
 #[pymethods]
 impl CompressedData {
     #[getter]
-    fn compression_algorithm(&self) -> PyResult<String> {
+    fn compression_algorithm(&self) -> PyResult<CompressionAlgorithm> {
         let body = self.inner.to_bytes().map_err(to_py_err)?;
         let algorithm = body
             .first()
             .copied()
             .ok_or_else(|| to_py_err("compressed-data packet has an empty body"))?;
-        Ok(normalized_algorithm_name(
-            pgp::types::CompressionAlgorithm::from(algorithm),
-        ))
-    }
-
-    /// Return the native rPGP compression algorithm enum.
-    #[getter]
-    fn algorithm(&self) -> PyResult<PyCompressionAlgorithm> {
-        let body = self.inner.to_bytes().map_err(to_py_err)?;
-        let algorithm = body
-            .first()
-            .copied()
-            .ok_or_else(|| to_py_err("compressed-data packet has an empty body"))?;
-        Ok(PyCompressionAlgorithm {
+        Ok(CompressionAlgorithm {
             inner: pgp::types::CompressionAlgorithm::from(algorithm),
         })
     }
@@ -205,32 +192,24 @@ impl OnePassSignature {
     }
 
     #[getter]
-    fn hash_algorithm(&self) -> String {
-        normalized_algorithm_name(self.inner.hash_algorithm())
-    }
-
-    #[getter]
-    fn hash_algorithm_type(&self) -> PyHashAlgorithm {
-        PyHashAlgorithm {
+    fn hash_algorithm(&self) -> HashAlgorithm {
+        HashAlgorithm {
             inner: self.inner.hash_algorithm(),
         }
     }
 
     #[getter]
-    fn public_key_algorithm(&self) -> String {
-        public_key_algorithm_name(self.inner.public_key_algorithm()).to_string()
-    }
-
-    #[getter]
-    fn public_key_algorithm_type(&self) -> PyPublicKeyAlgorithm {
-        PyPublicKeyAlgorithm {
+    fn public_key_algorithm(&self) -> PublicKeyAlgorithm {
+        PublicKeyAlgorithm {
             inner: self.inner.public_key_algorithm(),
         }
     }
 
     #[getter]
-    fn typ(&self) -> String {
-        signature_type_name(self.inner.typ())
+    fn typ(&self) -> SignatureType {
+        SignatureType {
+            inner: self.inner.typ(),
+        }
     }
 
     fn matches(&self, signature: PyRef<'_, Signature>) -> bool {
@@ -246,19 +225,16 @@ impl OnePassSignature {
 #[pyclass(module = "openpgp.packet", from_py_object)]
 #[derive(Clone)]
 pub(crate) struct UserId {
-    inner: PgpUserId,
+    pub(crate) inner: PgpUserId,
 }
 
 #[pymethods]
 impl UserId {
     #[staticmethod]
     #[pyo3(signature = (value, packet_version=None))]
-    fn from_str(value: &str, packet_version: Option<&str>) -> PyResult<Self> {
-        let packet_version = match packet_version.unwrap_or("new") {
-            "old" => pgp::types::PacketHeaderVersion::Old,
-            "new" => pgp::types::PacketHeaderVersion::New,
-            _ => return Err(to_py_err("packet_version must be 'old' or 'new'")),
-        };
+    fn from_str(value: &str, packet_version: Option<PacketHeaderVersionInput>) -> PyResult<Self> {
+        let packet_version =
+            packet_version.map_or(pgp::types::PacketHeaderVersion::New, |version| version.0);
         Ok(Self {
             inner: PgpUserId::from_str(packet_version, value).map_err(to_py_err)?,
         })
@@ -275,6 +251,22 @@ impl UserId {
 
     fn to_bytes(&self) -> PyResult<Vec<u8>> {
         serialize_packet_with_header(&self.inner)
+    }
+
+    fn __str__(&self) -> String {
+        String::from_utf8_lossy(self.inner.id()).into_owned()
+    }
+
+    fn __repr__(&self) -> String {
+        format!("UserId({:?})", self.__str__())
+    }
+
+    fn __hash__(&self) -> u64 {
+        py_hash(self.inner.id())
+    }
+
+    fn __richcmp__(&self, other: PyRef<'_, Self>, op: CompareOp, py: Python<'_>) -> Py<PyAny> {
+        eq_richcmp(py, self.inner == other.inner, op)
     }
 }
 
@@ -294,49 +286,26 @@ impl PacketHeader {
         Ok(Self { inner })
     }
 
-    /// Return ``"old"`` or ``"new"``.
+    /// Return the packet-header framing.
     #[getter]
-    fn version(&self) -> &'static str {
-        match self.inner.version() {
-            pgp::types::PacketHeaderVersion::Old => "old",
-            pgp::types::PacketHeaderVersion::New => "new",
+    fn version(&self) -> PacketHeaderVersion {
+        PacketHeaderVersion {
+            inner: self.inner.version(),
         }
     }
 
-    /// Return the numeric RFC packet tag.
+    /// Return the packet tag.
     #[getter]
-    fn tag(&self) -> u8 {
-        self.inner.tag().into()
-    }
-
-    /// Return the rPGP-backed packet tag value.
-    #[getter]
-    fn tag_type(&self) -> PyTag {
-        PyTag {
+    fn tag(&self) -> Tag {
+        Tag {
             inner: self.inner.tag(),
         }
     }
 
-    /// Return ``"fixed"``, ``"partial"``, or ``"indeterminate"``.
+    /// Return the packet length.
     #[getter]
-    fn length_kind(&self) -> &'static str {
-        match self.inner.packet_length() {
-            pgp::types::PacketLength::Fixed(_) => "fixed",
-            pgp::types::PacketLength::Partial(_) => "partial",
-            pgp::types::PacketLength::Indeterminate => "indeterminate",
-        }
-    }
-
-    /// Return the encoded body length when the header carries one.
-    #[getter]
-    fn length(&self) -> Option<u32> {
-        self.inner.packet_length().maybe_len()
-    }
-
-    /// Return the rPGP-backed packet-length value.
-    #[getter]
-    fn packet_length(&self) -> PyPacketLength {
-        PyPacketLength {
+    fn packet_length(&self) -> PacketLength {
+        PacketLength {
             inner: self.inner.packet_length(),
         }
     }
@@ -346,11 +315,16 @@ impl PacketHeader {
     }
 
     fn __repr__(&self) -> String {
+        let length = self
+            .inner
+            .packet_length()
+            .maybe_len()
+            .map_or_else(|| "None".to_string(), |length| length.to_string());
         format!(
-            "PacketHeader(version='{}', tag={}, length={:?})",
-            self.version(),
-            self.tag(),
-            self.length()
+            "PacketHeader(version='{}', tag={}, length={})",
+            crate::conversions::packet_header_version_name(self.inner.version()),
+            u8::from(self.inner.tag()),
+            length
         )
     }
 }

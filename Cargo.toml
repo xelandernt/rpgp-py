@@ -1,6 +1,6 @@
 [package]
 name = "rpgp-py"
-version = "0.21.1"
+version = "0.22.1"
 edition = "2024"
 
 [lib]
@@ -8,11 +8,10 @@ name = "_openpgp"
 crate-type = ["cdylib"]
 
 [dependencies]
-pgp = { version = "0.21.1", features = ["pqc"] }
+pgp = { version = "0.22.1", features = ["pqc"] }
 pyo3 = { version = "0.28.3", features = ["abi3-py310"] }
 rand = "0.8"
 rsa = "0.9.10"
-smallvec = "1"
 
 [features]
 extension-module = ["pyo3/extension-module"]

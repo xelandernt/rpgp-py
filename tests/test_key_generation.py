@@ -14,10 +14,16 @@ from openpgp.composed import (
     SignedSecretKey,
     SubkeyParamsBuilder,
 )
+from openpgp.crypto.aead import AeadAlgorithm
+from openpgp.crypto.hash import HashAlgorithm
 from openpgp.crypto.public_key import PublicKeyAlgorithm
-from openpgp.packet import Signature
+from openpgp.crypto.sym import SymmetricKeyAlgorithm
+from openpgp.packet import Signature, SignatureType
 from openpgp.packet import UserAttribute
 from openpgp.types import (
+    CompressionAlgorithm,
+    EcdhPublicParams,
+    KeyVersion,
     MlDsa65Ed25519PublicParams,
     MlDsa87Ed448PublicParams,
     MlKem768X25519PublicParams,
@@ -29,6 +35,7 @@ from openpgp.types import (
     SlhDsaShake128sPublicParams,
     SlhDsaShake256sPublicParams,
     StringToKey,
+    Timestamp,
 )
 
 
@@ -37,7 +44,7 @@ HashPreferenceName = Literal[
     "sha1", "sha224", "sha256", "sha384", "sha512", "sha3-256", "sha3-512"
 ]
 CompressionPreferenceName = Literal["zip", "zlib", "bzip2"]
-KeyVersion = Literal[4, 6]
+KeyVersionNumber = Literal[4, 6]
 
 DEFAULT_SYMMETRIC_PREFERENCES: Final[list[SymmetricPreferenceName]] = [
     "aes256",
@@ -148,7 +155,7 @@ def read_fixture_text(name: str) -> str:
     return (FIXTURES / name).read_text()
 
 
-def build_modern_signing_key(version: KeyVersion) -> SecretKeyParamsBuilder:
+def build_modern_signing_key(version: KeyVersionNumber) -> SecretKeyParamsBuilder:
     """Adapted from upstream builder.rs `key_gen_25519_rfc9580_short`."""
     return (
         SecretKeyParamsBuilder()
@@ -164,7 +171,7 @@ def build_modern_signing_key(version: KeyVersion) -> SecretKeyParamsBuilder:
 
 
 @pytest.mark.parametrize("version", [4, 6])
-def test_generate_ed25519_x25519_key_roundtrips(version: KeyVersion) -> None:
+def test_generate_ed25519_x25519_key_roundtrips(version: KeyVersionNumber) -> None:
     """Adapt upstream short key-generation coverage for RFC 9580 25519 keys."""
     secret_key = (
         build_modern_signing_key(version)
@@ -246,7 +253,7 @@ def test_generate_legacy_curve25519_key_matches_docs_example() -> None:
 
 @pytest.mark.parametrize("version", [4, 6])
 def test_generated_key_details_expose_version_algorithm_and_creation_time(
-    version: KeyVersion,
+    version: KeyVersionNumber,
 ) -> None:
     """Adapt rPGP KeyDetails metadata into Python-visible certificate inspection."""
 
@@ -271,45 +278,49 @@ def test_generated_key_details_expose_version_algorithm_and_creation_time(
     )
     public_key = secret_key.to_public_key()
 
-    assert secret_key.version == version
-    assert public_key.version == version
-    assert secret_key.created_at == FIXED_PRIMARY_CREATED_AT
-    assert public_key.created_at == FIXED_PRIMARY_CREATED_AT
-    assert secret_key.public_key_algorithm == "ed25519"
-    assert public_key.public_key_algorithm == "ed25519"
+    assert secret_key.version == KeyVersion(version)
+    assert public_key.version == KeyVersion(version)
+    assert secret_key.created_at == Timestamp.from_secs(FIXED_PRIMARY_CREATED_AT)
+    assert public_key.created_at == Timestamp.from_secs(FIXED_PRIMARY_CREATED_AT)
+    assert secret_key.algorithm == PublicKeyAlgorithm.Ed25519
+    assert public_key.algorithm == PublicKeyAlgorithm.Ed25519
 
     secret_binding = secret_key.secret_subkeys[0]
     public_binding = public_key.public_subkeys[0]
-    assert secret_binding.key.version == version
-    assert public_binding.key.version == version
-    assert secret_binding.key.created_at == FIXED_SUBKEY_CREATED_AT
-    assert public_binding.key.created_at == FIXED_SUBKEY_CREATED_AT
-    assert secret_binding.key.public_key_algorithm == "x25519"
-    assert public_binding.key.public_key_algorithm == "x25519"
+    assert secret_binding.key.version == KeyVersion(version)
+    assert public_binding.key.version == KeyVersion(version)
+    assert secret_binding.key.created_at == Timestamp.from_secs(FIXED_SUBKEY_CREATED_AT)
+    assert public_binding.key.created_at == Timestamp.from_secs(FIXED_SUBKEY_CREATED_AT)
+    assert secret_binding.key.algorithm == PublicKeyAlgorithm.X25519
+    assert public_binding.key.algorithm == PublicKeyAlgorithm.X25519
 
     reparsed_secret, _ = SignedSecretKey.from_armor(secret_key.to_armored())
     reparsed_public, _ = SignedPublicKey.from_armor(public_key.to_armored())
 
-    assert reparsed_secret.version == version
-    assert reparsed_public.version == version
-    assert reparsed_secret.created_at == FIXED_PRIMARY_CREATED_AT
-    assert reparsed_public.created_at == FIXED_PRIMARY_CREATED_AT
-    assert reparsed_secret.public_key_algorithm == "ed25519"
-    assert reparsed_public.public_key_algorithm == "ed25519"
+    assert reparsed_secret.version == KeyVersion(version)
+    assert reparsed_public.version == KeyVersion(version)
+    assert reparsed_secret.created_at == Timestamp.from_secs(FIXED_PRIMARY_CREATED_AT)
+    assert reparsed_public.created_at == Timestamp.from_secs(FIXED_PRIMARY_CREATED_AT)
+    assert reparsed_secret.algorithm == PublicKeyAlgorithm.Ed25519
+    assert reparsed_public.algorithm == PublicKeyAlgorithm.Ed25519
 
     reparsed_secret_binding = reparsed_secret.secret_subkeys[0]
     reparsed_public_binding = reparsed_public.public_subkeys[0]
-    assert reparsed_secret_binding.key.version == version
-    assert reparsed_public_binding.key.version == version
-    assert reparsed_secret_binding.key.created_at == FIXED_SUBKEY_CREATED_AT
-    assert reparsed_public_binding.key.created_at == FIXED_SUBKEY_CREATED_AT
-    assert reparsed_secret_binding.key.public_key_algorithm == "x25519"
-    assert reparsed_public_binding.key.public_key_algorithm == "x25519"
+    assert reparsed_secret_binding.key.version == KeyVersion(version)
+    assert reparsed_public_binding.key.version == KeyVersion(version)
+    assert reparsed_secret_binding.key.created_at == Timestamp.from_secs(
+        FIXED_SUBKEY_CREATED_AT
+    )
+    assert reparsed_public_binding.key.created_at == Timestamp.from_secs(
+        FIXED_SUBKEY_CREATED_AT
+    )
+    assert reparsed_secret_binding.key.algorithm == PublicKeyAlgorithm.X25519
+    assert reparsed_public_binding.key.algorithm == PublicKeyAlgorithm.X25519
 
 
 @pytest.mark.parametrize("version", [4, 6])
 def test_generated_ecdsa_and_ecdh_public_params_expose_curve_metadata(
-    version: KeyVersion,
+    version: KeyVersionNumber,
 ) -> None:
     """Expose `KeyDetails.public_params()` metadata for generated P-256 keys."""
 
@@ -354,6 +365,9 @@ def test_generated_ecdsa_and_ecdh_public_params_expose_curve_metadata(
         assert params.secret_key_length == 32
         assert params.kdf_hash_algorithm == "sha256"
         assert params.kdf_symmetric_algorithm == "aes128"
+        assert isinstance(params, EcdhPublicParams)
+        assert params.hash == HashAlgorithm.Sha256
+        assert params.alg_sym == SymmetricKeyAlgorithm.AES128
 
     reparsed_secret, _ = SignedSecretKey.from_armor(secret_key.to_armored())
     reparsed_public, _ = SignedPublicKey.from_armor(public_key.to_armored())
@@ -503,21 +517,23 @@ def test_legacy_curve25519_key_details_expose_algorithm_categories() -> None:
     )
     public_key = secret_key.to_public_key()
 
-    assert secret_key.public_key_algorithm == "eddsa-legacy"
-    assert public_key.public_key_algorithm == "eddsa-legacy"
-    assert secret_key.created_at == FIXED_PRIMARY_CREATED_AT
-    assert public_key.created_at == FIXED_PRIMARY_CREATED_AT
+    assert secret_key.algorithm == PublicKeyAlgorithm.EdDSALegacy
+    assert public_key.algorithm == PublicKeyAlgorithm.EdDSALegacy
+    assert secret_key.created_at == Timestamp.from_secs(FIXED_PRIMARY_CREATED_AT)
+    assert public_key.created_at == Timestamp.from_secs(FIXED_PRIMARY_CREATED_AT)
 
     secret_binding = secret_key.secret_subkeys[0]
     public_binding = public_key.public_subkeys[0]
-    assert secret_binding.key.public_key_algorithm == "ecdh"
-    assert public_binding.key.public_key_algorithm == "ecdh"
-    assert secret_binding.key.created_at == FIXED_SUBKEY_CREATED_AT
-    assert public_binding.key.created_at == FIXED_SUBKEY_CREATED_AT
+    assert secret_binding.key.algorithm == PublicKeyAlgorithm.ECDH
+    assert public_binding.key.algorithm == PublicKeyAlgorithm.ECDH
+    assert secret_binding.key.created_at == Timestamp.from_secs(FIXED_SUBKEY_CREATED_AT)
+    assert public_binding.key.created_at == Timestamp.from_secs(FIXED_SUBKEY_CREATED_AT)
 
 
 @pytest.mark.parametrize("version", [4, 6])
-def test_generate_ecdsa_p256_ecdh_p256_key_roundtrips(version: KeyVersion) -> None:
+def test_generate_ecdsa_p256_ecdh_p256_key_roundtrips(
+    version: KeyVersionNumber,
+) -> None:
     """Adapt upstream `key_gen_ecdsa_p256_*` coverage into Python bindings."""
     secret_key = (
         SecretKeyParamsBuilder()
@@ -766,12 +782,12 @@ def test_signing_capable_subkey_bindings_expose_embedded_primary_key_binding() -
     public_binding = public_key.public_subkeys[0]
 
     assert secret_binding.key.fingerprint == public_binding.key.fingerprint
-    assert secret_binding.key.key_id == public_binding.key.key_id
+    assert secret_binding.key.legacy_key_id == public_binding.key.legacy_key_id
 
     secret_signature = secret_binding.signatures[0]
     public_signature = public_binding.signatures[0]
-    assert secret_signature.typ() == "subkey-binding"
-    assert public_signature.typ() == "subkey-binding"
+    assert secret_signature.typ() == SignatureType.SubkeyBinding
+    assert public_signature.typ() == SignatureType.SubkeyBinding
     assert secret_signature.key_flags().sign is True
     assert public_signature.key_flags().sign is True
 
@@ -779,8 +795,8 @@ def test_signing_capable_subkey_bindings_expose_embedded_primary_key_binding() -
     public_embedded = public_signature.embedded_signature()
     assert secret_embedded is not None
     assert public_embedded is not None
-    assert secret_embedded.typ() == "primary-key-binding"
-    assert public_embedded.typ() == "primary-key-binding"
+    assert secret_embedded.typ() == SignatureType.KeyBinding
+    assert public_embedded.typ() == SignatureType.KeyBinding
 
     reparsed_secret, _ = SignedSecretKey.from_armor(secret_key.to_armored())
     reparsed_public, _ = SignedPublicKey.from_armor(public_key.to_armored())
@@ -813,8 +829,8 @@ def test_encryption_subkey_bindings_expose_key_flags_without_embedded_signature(
     secret_signature = secret_key.secret_subkeys[0].signatures[0]
     public_signature = public_key.public_subkeys[0].signatures[0]
 
-    assert secret_signature.typ() == "subkey-binding"
-    assert public_signature.typ() == "subkey-binding"
+    assert secret_signature.typ() == SignatureType.SubkeyBinding
+    assert public_signature.typ() == SignatureType.SubkeyBinding
     assert secret_signature.key_flags().sign is False
     assert public_signature.key_flags().sign is False
     assert secret_signature.key_flags().encrypt_communications is True
@@ -826,7 +842,7 @@ def test_encryption_subkey_bindings_expose_key_flags_without_embedded_signature(
 
 
 def build_certificate_metadata_key(
-    version: KeyVersion,
+    version: KeyVersionNumber,
     *,
     primary_user_id: str | None,
     feature_seipd_v1: bool = True,
@@ -865,9 +881,9 @@ def assert_certificate_preferences_are_exposed_on_signature(
     seipd_v2: bool,
 ) -> None:
     """Assert the self-signature metadata surfaced from upstream certificate builders."""
-    assert info.preferred_symmetric_algs() == ["aes256"]
-    assert info.preferred_hash_algs() == ["sha512"]
-    assert info.preferred_compression_algs() == ["zlib"]
+    assert info.preferred_symmetric_algs() == [SymmetricKeyAlgorithm.AES256]
+    assert info.preferred_hash_algs() == [HashAlgorithm.Sha512]
+    assert info.preferred_compression_algs() == [CompressionAlgorithm.ZLIB]
     assert info.preferred_aead_algs() == []
     assert info.preferred_key_server() is None
     assert info.notations() == []
@@ -905,17 +921,17 @@ def test_v4_certificate_metadata_is_exposed_on_primary_user_binding_signature() 
 
     secret_binding = secret_bindings[0]
     public_binding = public_bindings[0]
-    assert secret_binding.user_id == "alice"
+    assert secret_binding.id.as_str() == "alice"
     assert secret_binding.is_primary is True
     assert len(secret_binding.signatures) == 1
-    assert public_binding.user_id == "alice"
+    assert public_binding.id.as_str() == "alice"
     assert public_binding.is_primary is True
     assert len(public_binding.signatures) == 1
 
     secret_info = secret_binding.signatures[0]
     public_info = public_binding.signatures[0]
-    assert secret_info.typ() == "cert-positive"
-    assert public_info.typ() == "cert-positive"
+    assert secret_info.typ() == SignatureType.CertPositive
+    assert public_info.typ() == SignatureType.CertPositive
     assert_certificate_preferences_are_exposed_on_signature(
         secret_info,
         has_features=True,
@@ -946,8 +962,8 @@ def test_v6_certificate_metadata_moves_to_direct_key_signature() -> None:
 
     secret_direct = secret_direct_signatures[0]
     public_direct = public_direct_signatures[0]
-    assert secret_direct.typ() == "direct-key"
-    assert public_direct.typ() == "direct-key"
+    assert secret_direct.typ() == SignatureType.Key
+    assert public_direct.typ() == SignatureType.Key
     secret_direct.verify_key(secret_key.to_public_key().primary_key)
     public_direct.verify_key(public_key.primary_key)
     unrelated_key = build_modern_signing_key(6).generate().to_public_key()
@@ -970,9 +986,9 @@ def test_v6_certificate_metadata_moves_to_direct_key_signature() -> None:
     public_binding = public_key.details.users[0]
     secret_binding_info = secret_binding.signatures[0]
     public_binding_info = public_binding.signatures[0]
-    assert secret_binding.user_id == "alice"
+    assert secret_binding.id.as_str() == "alice"
     assert secret_binding.is_primary is True
-    assert public_binding.user_id == "alice"
+    assert public_binding.id.as_str() == "alice"
     assert public_binding.is_primary is True
     assert secret_binding_info.preferred_symmetric_algs() == []
     assert secret_binding_info.preferred_hash_algs() == []
@@ -1059,33 +1075,33 @@ def test_user_attribute_image_packets_roundtrip_from_builder() -> None:
 
     secret_attribute = secret_attributes[0]
     public_attribute = public_attributes[0]
-    assert secret_attribute.user_attribute.kind == "image"
-    assert public_attribute.user_attribute.kind == "image"
-    assert secret_attribute.user_attribute.image_header_version == 1
-    assert public_attribute.user_attribute.image_header_version == 1
-    assert secret_attribute.user_attribute.image_format == "jpeg"
-    assert public_attribute.user_attribute.image_format == "jpeg"
-    assert secret_attribute.user_attribute.data == JPEG_USER_ATTRIBUTE_DATA
-    assert public_attribute.user_attribute.data == JPEG_USER_ATTRIBUTE_DATA
+    assert secret_attribute.attr.kind == "image"
+    assert public_attribute.attr.kind == "image"
+    assert secret_attribute.attr.image_header_version == 1
+    assert public_attribute.attr.image_header_version == 1
+    assert secret_attribute.attr.image_format == "jpeg"
+    assert public_attribute.attr.image_format == "jpeg"
+    assert secret_attribute.attr.data == JPEG_USER_ATTRIBUTE_DATA
+    assert public_attribute.attr.data == JPEG_USER_ATTRIBUTE_DATA
     assert len(secret_attribute.signatures) == 1
     assert len(public_attribute.signatures) == 1
-    assert secret_attribute.signatures[0].typ() == "cert-positive"
-    assert public_attribute.signatures[0].typ() == "cert-positive"
+    assert secret_attribute.signatures[0].typ() == SignatureType.CertPositive
+    assert public_attribute.signatures[0].typ() == SignatureType.CertPositive
 
     reparsed_secret, _ = SignedSecretKey.from_armor(secret_key.to_armored())
     reparsed_public, _ = SignedPublicKey.from_armor(public_key.to_armored())
     assert (
-        reparsed_secret.details.user_attributes[0].user_attribute.data
-        == JPEG_USER_ATTRIBUTE_DATA
+        reparsed_secret.details.user_attributes[0].attr.data == JPEG_USER_ATTRIBUTE_DATA
     )
     assert (
-        reparsed_public.details.user_attributes[0].user_attribute.data
-        == JPEG_USER_ATTRIBUTE_DATA
+        reparsed_public.details.user_attributes[0].attr.data == JPEG_USER_ATTRIBUTE_DATA
     )
 
 
 @pytest.mark.parametrize("version", [4, 6])
-def test_user_attribute_sequence_builder_preserves_order(version: KeyVersion) -> None:
+def test_user_attribute_sequence_builder_preserves_order(
+    version: KeyVersionNumber,
+) -> None:
     """Adapt upstream builder list semantics for user-attribute sequences."""
     first = UserAttribute.image_jpeg(bytes.fromhex("ffd8ffdb00"))
     second = UserAttribute.image_jpeg(bytes.fromhex("ffd8ffee010203"))
@@ -1098,16 +1114,16 @@ def test_user_attribute_sequence_builder_preserves_order(version: KeyVersion) ->
     )
 
     attributes = secret_key.details.user_attributes
-    assert [binding.user_attribute.data for binding in attributes] == [
+    assert [binding.attr.data for binding in attributes] == [
         bytes.fromhex("ffd8ffdb00"),
         bytes.fromhex("ffd8ffee010203"),
     ]
     for binding in attributes:
-        assert binding.user_attribute.kind == "image"
-        assert binding.user_attribute.image_format == "jpeg"
-        assert binding.user_attribute.image_header_version == 1
+        assert binding.attr.kind == "image"
+        assert binding.attr.image_format == "jpeg"
+        assert binding.attr.image_header_version == 1
         assert len(binding.signatures) == 1
-        assert binding.signatures[0].typ() == "cert-positive"
+        assert binding.signatures[0].typ() == SignatureType.CertPositive
 
 
 def test_s2k_params_reject_argon2_with_cfb_usage() -> None:
@@ -1163,14 +1179,14 @@ def test_generate_passphrase_protected_key_supports_explicit_v4_cfb_s2k() -> Non
     primary_protection = reparsed_secret.primary_secret_s2k()
     assert primary_protection is not None
     assert primary_protection.usage == "cfb"
-    assert primary_protection.symmetric_algorithm == "aes256"
-    assert primary_protection.aead_algorithm is None
+    assert primary_protection.sym_alg == SymmetricKeyAlgorithm.AES256
+    assert primary_protection.aead_mode is None
     assert primary_protection.iv == bytes.fromhex("00112233445566778899aabbccddeeff")
     assert primary_protection.nonce is None
-    primary_string_to_key = primary_protection.string_to_key
+    primary_string_to_key = primary_protection.s2k
     assert primary_string_to_key is not None
     assert primary_string_to_key.kind == "iterated-salted"
-    assert primary_string_to_key.hash_algorithm == "sha512"
+    assert primary_string_to_key.hash_alg == HashAlgorithm.Sha512
     assert primary_string_to_key.salt == bytes.fromhex("0011223344556677")
     assert primary_string_to_key.count == 96
     assert primary_string_to_key.passes is None
@@ -1182,14 +1198,14 @@ def test_generate_passphrase_protected_key_supports_explicit_v4_cfb_s2k() -> Non
     subkey_protection = subkey_protections[0]
     assert subkey_protection is not None
     assert subkey_protection.usage == "cfb"
-    assert subkey_protection.symmetric_algorithm == "aes192"
-    assert subkey_protection.aead_algorithm is None
+    assert subkey_protection.sym_alg == SymmetricKeyAlgorithm.AES192
+    assert subkey_protection.aead_mode is None
     assert subkey_protection.iv == bytes.fromhex("ffeeddccbbaa99887766554433221100")
     assert subkey_protection.nonce is None
-    subkey_string_to_key = subkey_protection.string_to_key
+    subkey_string_to_key = subkey_protection.s2k
     assert subkey_string_to_key is not None
     assert subkey_string_to_key.kind == "iterated-salted"
-    assert subkey_string_to_key.hash_algorithm == "sha256"
+    assert subkey_string_to_key.hash_alg == HashAlgorithm.Sha256
     assert subkey_string_to_key.salt == bytes.fromhex("8899aabbccddeeff")
     assert subkey_string_to_key.count == 224
     assert subkey_string_to_key.passes is None
@@ -1256,14 +1272,14 @@ def test_generate_passphrase_protected_key_supports_explicit_v6_aead_s2k() -> No
     primary_protection = reparsed_secret.primary_secret_s2k()
     assert primary_protection is not None
     assert primary_protection.usage == "aead"
-    assert primary_protection.symmetric_algorithm == "aes256"
-    assert primary_protection.aead_algorithm == "ocb"
+    assert primary_protection.sym_alg == SymmetricKeyAlgorithm.AES256
+    assert primary_protection.aead_mode == AeadAlgorithm.Ocb
     assert primary_protection.iv is None
     assert primary_protection.nonce == bytes.fromhex("00112233445566778899aabbccddee")
-    primary_string_to_key = primary_protection.string_to_key
+    primary_string_to_key = primary_protection.s2k
     assert primary_string_to_key is not None
     assert primary_string_to_key.kind == "argon2"
-    assert primary_string_to_key.hash_algorithm is None
+    assert primary_string_to_key.hash_alg is None
     assert primary_string_to_key.salt == bytes.fromhex(
         "00112233445566778899aabbccddeeff"
     )
@@ -1277,14 +1293,14 @@ def test_generate_passphrase_protected_key_supports_explicit_v6_aead_s2k() -> No
     subkey_protection = subkey_protections[0]
     assert subkey_protection is not None
     assert subkey_protection.usage == "aead"
-    assert subkey_protection.symmetric_algorithm == "aes128"
-    assert subkey_protection.aead_algorithm == "gcm"
+    assert subkey_protection.sym_alg == SymmetricKeyAlgorithm.AES128
+    assert subkey_protection.aead_mode == AeadAlgorithm.Gcm
     assert subkey_protection.iv is None
     assert subkey_protection.nonce == bytes.fromhex("00112233445566778899aabb")
-    subkey_string_to_key = subkey_protection.string_to_key
+    subkey_string_to_key = subkey_protection.s2k
     assert subkey_string_to_key is not None
     assert subkey_string_to_key.kind == "argon2"
-    assert subkey_string_to_key.hash_algorithm is None
+    assert subkey_string_to_key.hash_alg is None
     assert subkey_string_to_key.salt == bytes.fromhex(
         "ffeeddccbbaa99887766554433221100"
     )
@@ -1475,7 +1491,7 @@ class PqcKeyCase(NamedTuple):
     algorithm: str
     params_type: type[PublicParams]
     key_parts: dict[str, int]
-    hash_algorithm: HashPreferenceName = "sha3-256"
+    hash_algorithm: HashAlgorithm = HashAlgorithm.Sha3_256
 
 
 PQC_SIGNING_CASES: Final[list[PqcKeyCase]] = [
@@ -1490,7 +1506,7 @@ PQC_SIGNING_CASES: Final[list[PqcKeyCase]] = [
         "ml-dsa-87-ed448",
         MlDsa87Ed448PublicParams,
         {"ed448": 57, "ml_dsa": 2592},
-        "sha3-512",
+        HashAlgorithm.Sha3_512,
     ),
     PqcKeyCase(
         KeyType.slh_dsa_shake128s,
@@ -1509,7 +1525,7 @@ PQC_SIGNING_CASES: Final[list[PqcKeyCase]] = [
         "slh-dsa-shake-256s",
         SlhDsaShake256sPublicParams,
         {"key": 64},
-        "sha3-512",
+        HashAlgorithm.Sha3_512,
     ),
 ]
 PQC_ENCRYPTION_CASES: Final[list[PqcKeyCase]] = [
@@ -1558,8 +1574,8 @@ def test_generate_pqc_signing_key_roundtrips(case: PqcKeyCase) -> None:
 
     secret_key.verify_bindings()
     public_key.verify_bindings()
-    assert secret_key.public_key_algorithm == case.algorithm
-    assert public_key.public_key_algorithm == case.algorithm
+    assert secret_key.algorithm.value == case.algorithm
+    assert public_key.algorithm.value == case.algorithm
     assert_pqc_public_params(public_key.public_params, case)
 
     reparsed_secret, _ = SignedSecretKey.from_armor(secret_key.to_armored())
@@ -1604,7 +1620,7 @@ def test_generate_pqc_encryption_subkey_roundtrips(case: PqcKeyCase) -> None:
     secret_key.verify_bindings()
     public_key.verify_bindings()
     subkey = public_key.public_subkeys[0].key
-    assert subkey.public_key_algorithm == case.algorithm
+    assert subkey.algorithm.value == case.algorithm
     assert_pqc_public_params(subkey.public_params, case)
 
     reparsed_secret, _ = SignedSecretKey.from_armor(secret_key.to_armored())
@@ -1617,7 +1633,7 @@ def test_generate_pqc_encryption_subkey_roundtrips(case: PqcKeyCase) -> None:
     )
     encrypted_message, _ = Message.from_armor(encrypted)
     pkesk = encrypted_message.public_key_encrypted_session_key_packets()[0]
-    assert pkesk.public_key_algorithm == case.algorithm
+    assert pkesk.algorithm.value == case.algorithm
     decrypted = encrypted_message.decrypt(None, reparsed_secret)
     assert decrypted.as_data_vec() == b"post-quantum secret"
 
@@ -1712,3 +1728,120 @@ def test_pqc_key_types_follow_rfc_9980_key_version_rules() -> None:
     )
     encrypted_message, _ = Message.from_armor(encrypted)
     assert encrypted_message.decrypt(None, secret_key).as_data_vec() == b"hello world"
+
+
+def test_getter_values_round_trip_into_builder_inputs() -> None:
+    """Whatever a getter returns can be passed back to the matching input."""
+    first = (
+        SecretKeyParamsBuilder()
+        .version(4)
+        .created_at(FIXED_PRIMARY_CREATED_AT)
+        .key_type(KeyType.ed25519())
+        .can_certify(True)
+        .can_sign(True)
+        .primary_user_id("alice")
+        .preferred_symmetric_algorithms(AES256_ONLY)
+        .preferred_hash_algorithms(SHA512_ONLY)
+        .preferred_compression_algorithms(ZLIB_ONLY)
+        .preferred_aead_algorithms([("aes256", "ocb")])
+        .generate()
+    )
+    first_info = first.details.users[0].signatures[0]
+
+    second = (
+        SecretKeyParamsBuilder()
+        .version(first.version)
+        .created_at(first.created_at)
+        .key_type(KeyType.ed25519())
+        .can_certify(True)
+        .can_sign(True)
+        .primary_user_id("alice")
+        .preferred_symmetric_algorithms(first_info.preferred_symmetric_algs())
+        .preferred_hash_algorithms(first_info.preferred_hash_algs())
+        .preferred_compression_algorithms(first_info.preferred_compression_algs())
+        .preferred_aead_algorithms(first_info.preferred_aead_algs())
+        .generate()
+    )
+    second_info = second.details.users[0].signatures[0]
+
+    assert second.version == first.version == KeyVersion.V4
+    assert second.created_at == first.created_at
+    assert second_info.preferred_symmetric_algs() == [SymmetricKeyAlgorithm.AES256]
+    assert second_info.preferred_hash_algs() == [HashAlgorithm.Sha512]
+    assert second_info.preferred_compression_algs() == [CompressionAlgorithm.ZLIB]
+    assert second_info.preferred_aead_algs() == [
+        (SymmetricKeyAlgorithm.AES256, AeadAlgorithm.Ocb)
+    ]
+    signed = _sign_message(b"payload", second, hash_algorithm=first_info.hash_alg())
+    assert (
+        Message.from_armor(signed)[0].verify(second.to_public_key()).hash_alg()
+        == first_info.hash_alg()
+    )
+
+    protection = S2kParams.aead("aes256", "ocb", StringToKey.iterated("sha256", 96))
+    assert protection.sym_alg == SymmetricKeyAlgorithm.AES256
+    assert protection.aead_mode == AeadAlgorithm.Ocb
+    assert protection.s2k is not None
+    assert protection.s2k.hash_alg == HashAlgorithm.Sha256
+    assert protection.sym_alg is not None and protection.aead_mode is not None
+    rebuilt = S2kParams.aead(
+        protection.sym_alg, protection.aead_mode, protection.s2k, protection.nonce
+    )
+    assert rebuilt.sym_alg == protection.sym_alg
+    assert rebuilt.aead_mode == protection.aead_mode
+    assert rebuilt.nonce == protection.nonce
+    assert S2kParams.cfb(sym_alg="aes128", s2k=protection.s2k).sym_alg == (
+        SymmetricKeyAlgorithm.AES128
+    )
+    assert StringToKey.iterated(hash_alg=HashAlgorithm.Sha512, count=96).hash_alg == (
+        HashAlgorithm.Sha512
+    )
+
+
+def test_packet_version_accepts_names_and_objects() -> None:
+    by_name = (
+        SecretKeyParamsBuilder()
+        .version(4)
+        .key_type(KeyType.ed25519())
+        .can_certify(True)
+        .can_sign(True)
+        .primary_user_id("alice")
+        .packet_version("old")
+        .subkey(
+            SubkeyParamsBuilder()
+            .version(4)
+            .key_type(KeyType.x25519())
+            .can_encrypt(EncryptionCaps.all())
+            .packet_version("old")
+            .build()
+        )
+        .generate()
+    )
+    assert by_name.packet_version == PacketHeaderVersion.old()
+    assert by_name.secret_subkeys[0].key.packet_version == PacketHeaderVersion.old()
+
+    by_object = (
+        SecretKeyParamsBuilder()
+        .version(4)
+        .key_type(KeyType.ed25519())
+        .can_certify(True)
+        .can_sign(True)
+        .primary_user_id("alice")
+        .packet_version(by_name.packet_version)
+        .generate()
+    )
+    assert by_object.packet_version == by_name.packet_version
+
+    unknown: Any = "ancient"
+    with pytest.raises(ValueError, match="packet_version must be 'old' or 'new'"):
+        SecretKeyParamsBuilder().packet_version(unknown)
+    with pytest.raises(ValueError, match="packet_version must be 'old' or 'new'"):
+        SubkeyParamsBuilder().packet_version(unknown)
+
+
+@pytest.mark.parametrize("version", [3, 5, KeyVersion.V3, KeyVersion.V5])
+def test_builders_reject_unsupported_key_versions(version: Any) -> None:
+    with pytest.raises(ValueError, match="unsupported key version"):
+        SecretKeyParamsBuilder().version(version)
+    with pytest.raises(ValueError, match="unsupported key version"):
+        SubkeyParamsBuilder().version(version)

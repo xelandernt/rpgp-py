@@ -4,44 +4,46 @@ use std::{
 };
 
 use pgp::{
-    armor::Dearmor,
+    armor::Dearmor as PgpDearmor,
     composed::{
-        ArmorOptions, CleartextSignedMessage as PgpCleartextSignedMessage, Deserializable,
-        DetachedSignature as PgpDetachedSignature, DsaKeySize as PgpDsaKeySize,
+        ArmorOptions as PgpArmorOptions, CleartextSignedMessage as PgpCleartextSignedMessage,
+        Deserializable, DetachedSignature as PgpDetachedSignature, DsaKeySize as PgpDsaKeySize,
         EncryptionCaps as PgpEncryptionCaps, FullSignaturePacket, KeyType as PgpKeyType,
-        Message as PgpMessage, MessageBuilder, PlainSessionKey as PgpPlainSessionKey,
-        RawSessionKey as PgpRawSessionKey, SecretKeyParams as PgpSecretKeyParams,
-        SecretKeyParamsBuilder as PgpSecretKeyParamsBuilder, SignedPublicKey as PgpSignedPublicKey,
-        SignedPublicSubKey as PgpSignedPublicSubKey, SignedSecretKey as PgpSignedSecretKey,
-        SignedSecretSubKey as PgpSignedSecretSubKey, SubkeyParams as PgpSubkeyParams,
-        SubkeyParamsBuilder as PgpSubkeyParamsBuilder,
+        Message as PgpMessage, MessageBuilder as PgpMessageBuilder,
+        PlainSessionKey as PgpPlainSessionKey, RawSessionKey as PgpRawSessionKey,
+        SecretKeyParams as PgpSecretKeyParams, SecretKeyParamsBuilder as PgpSecretKeyParamsBuilder,
+        SignedPublicKey as PgpSignedPublicKey, SignedPublicSubKey as PgpSignedPublicSubKey,
+        SignedSecretKey as PgpSignedSecretKey, SignedSecretSubKey as PgpSignedSecretSubKey,
+        SubkeyParams as PgpSubkeyParams, SubkeyParamsBuilder as PgpSubkeyParamsBuilder,
     },
     crypto::{
-        aead::{AeadAlgorithm, ChunkSize},
-        ecc_curve::ECCCurve,
-        hash::HashAlgorithm,
+        aead::{AeadAlgorithm as PgpAeadAlgorithm, ChunkSize as PgpChunkSize},
+        ecc_curve::ECCCurve as PgpEccCurve,
+        hash::HashAlgorithm as PgpHashAlgorithm,
         public_key::PublicKeyAlgorithm as PgpPublicKeyAlgorithm,
-        sym::SymmetricKeyAlgorithm,
+        sym::SymmetricKeyAlgorithm as PgpSymmetricKeyAlgorithm,
     },
     packet::{
-        DataMode, Features as PgpFeatures, ImageHeader as PgpImageHeader,
+        DataMode as PgpDataMode, Features as PgpFeatures, ImageHeader as PgpImageHeader,
         ImageHeaderV1 as PgpImageHeaderV1, KeyFlags as PgpKeyFlags, Notation as PgpNotation,
-        Packet as PgpPacket, PacketHeader, PacketParser, PacketTrait,
-        PublicKeyEncryptedSessionKey as PgpPublicKeyEncryptedSessionKey, Signature, SignatureType,
-        SignatureVersion, SignatureVersionSpecific,
+        Packet as PgpPacket, PacketHeader as PgpPacketHeader, PacketParser as PgpPacketParser,
+        PacketTrait, PublicKeyEncryptedSessionKey as PgpPublicKeyEncryptedSessionKey,
+        Signature as PgpSignature, SignatureType as PgpSignatureType,
+        SignatureVersion as PgpSignatureVersion, SignatureVersionSpecific,
         SymEncryptedProtectedDataConfig as PgpSymEncryptedProtectedDataConfig,
         SymKeyEncryptedSessionKey as PgpSymKeyEncryptedSessionKey,
         UserAttribute as PgpUserAttribute, UserAttributeType as PgpUserAttributeType,
     },
     ser::Serialize,
     types::{
-        CompressionAlgorithm, EcdhPublicParams as PgpEcdhPublicParams,
+        CompressionAlgorithm as PgpCompressionAlgorithm, EcdhPublicParams as PgpEcdhPublicParams,
         EcdsaPublicParams as PgpEcdsaPublicParams,
-        EddsaLegacyPublicParams as PgpEddsaLegacyPublicParams, KeyDetails, KeyId, KeyVersion,
-        PacketHeaderVersion as PgpPacketHeaderVersion, PacketLength, Password,
-        PublicParams as PgpPublicParams, RevocationKey as PgpRevocationKey,
-        RevocationKeyClass as PgpRevocationKeyClass, S2kParams as PgpS2kParams,
-        SecretParams as PgpSecretParams, StringToKey as PgpStringToKey, Tag, Timestamp,
+        EddsaLegacyPublicParams as PgpEddsaLegacyPublicParams, KeyDetails, KeyId as PgpKeyId,
+        KeyVersion as PgpKeyVersion, PacketHeaderVersion as PgpPacketHeaderVersion,
+        PacketLength as PgpPacketLength, Password, PublicParams as PgpPublicParams,
+        RevocationKey as PgpRevocationKey, RevocationKeyClass as PgpRevocationKeyClass,
+        S2kParams as PgpS2kParams, SecretParams as PgpSecretParams, StringToKey as PgpStringToKey,
+        Tag as PgpTag, Timestamp as PgpTimestamp,
     },
 };
 use pyo3::{
@@ -50,7 +52,6 @@ use pyo3::{
     types::{PyModule, PyModuleMethods},
 };
 use rand::Rng;
-use smallvec::SmallVec;
 
 type Headers = BTreeMap<String, Vec<String>>;
 
@@ -74,7 +75,7 @@ pub(crate) fn _openpgp(module: &Bound<'_, PyModule>) -> PyResult<()> {
     let error_type = module.py().get_type::<Error>();
     error_type.setattr("code", "BINDING")?;
     module.add("Error", &error_type)?;
-    module.add_class::<armor::Pkcs1Type>()?;
+    module.add_class::<armor::PKCS1Type>()?;
     module.add_class::<armor::BlockType>()?;
     module.add_class::<armor::ArmorCrc24Status>()?;
     module.add_class::<armor::DearmorOptions>()?;
@@ -84,13 +85,13 @@ pub(crate) fn _openpgp(module: &Bound<'_, PyModule>) -> PyResult<()> {
         "armor_write",
         wrap_pyfunction!(armor::armor_write, &armor_module)?,
     )?;
-    module.add_class::<crypto::PyHashAlgorithm>()?;
-    module.add_class::<crypto::PySymmetricKeyAlgorithm>()?;
-    module.add_class::<crypto::PyAeadAlgorithm>()?;
-    module.add_class::<crypto::PyChunkSize>()?;
-    module.add_class::<crypto::PyPublicKeyAlgorithm>()?;
-    module.add_class::<crypto::PyEccCurve>()?;
-    module.add_class::<crypto::PyCompressionAlgorithm>()?;
+    module.add_class::<crypto::HashAlgorithm>()?;
+    module.add_class::<crypto::SymmetricKeyAlgorithm>()?;
+    module.add_class::<crypto::AeadAlgorithm>()?;
+    module.add_class::<crypto::ChunkSize>()?;
+    module.add_class::<crypto::PublicKeyAlgorithm>()?;
+    module.add_class::<crypto::ECCCurve>()?;
+    module.add_class::<crypto::CompressionAlgorithm>()?;
     let ser_module = PyModule::new(module.py(), "openpgp.ser")?;
     module.add("serialize", wrap_pyfunction!(ser::serialize, &ser_module)?)?;
     module.add(
@@ -101,23 +102,24 @@ pub(crate) fn _openpgp(module: &Bound<'_, PyModule>) -> PyResult<()> {
         "serialize_write",
         wrap_pyfunction!(ser::serialize_write, &ser_module)?,
     )?;
-    module.add_class::<composed::PyArmorOptions>()?;
-    module.add_class::<composed::PyMessageBuilder>()?;
+    module.add_class::<composed::ArmorOptions>()?;
+    module.add_class::<composed::MessageBuilder>()?;
     module.add_class::<composed::EncryptionCaps>()?;
-    module.add_class::<types::PyPacketHeaderVersion>()?;
+    module.add_class::<types::PacketHeaderVersion>()?;
     module.add_class::<composed::KeyType>()?;
-    module.add_class::<types::PyStringToKey>()?;
-    module.add_class::<types::PyS2kParams>()?;
-    module.add_class::<types::PyDuration>()?;
-    module.add_class::<types::PyTimestamp>()?;
-    module.add_class::<types::PyKeyVersion>()?;
-    module.add_class::<types::PyPkeskVersion>()?;
-    module.add_class::<types::PySkeskVersion>()?;
-    module.add_class::<types::PyFingerprint>()?;
-    module.add_class::<types::PyKeyId>()?;
-    module.add_class::<types::PyMpi>()?;
-    module.add_class::<types::PyPacketLength>()?;
-    module.add_class::<types::PyTag>()?;
+    module.add_class::<types::StringToKey>()?;
+    module.add_class::<types::S2kParams>()?;
+    module.add_class::<types::ExpirationDuration>()?;
+    module.add_class::<types::Timestamp>()?;
+    module.add_class::<types::KeyVersion>()?;
+    module.add_class::<types::PkeskVersion>()?;
+    module.add_class::<types::SkeskVersion>()?;
+    module.add_class::<types::Fingerprint>()?;
+    module.add_class::<types::KeyId>()?;
+    module.add_class::<types::Mpi>()?;
+    module.add_class::<types::PacketLength>()?;
+    module.add_class::<types::Tag>()?;
+    module.add_class::<types::RevocationKeyClass>()?;
     module.add_class::<composed::SubkeyParams>()?;
     module.add_class::<composed::SubkeyParamsBuilder>()?;
     module.add_class::<composed::SecretKeyParams>()?;
@@ -148,6 +150,9 @@ pub(crate) fn _openpgp(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<packet::SecretKey>()?;
     module.add_class::<packet::SecretSubkey>()?;
     module.add_class::<packet::Signature>()?;
+    module.add_class::<packet::SignatureType>()?;
+    module.add_class::<packet::SignatureVersion>()?;
+    module.add_class::<packet::DataMode>()?;
     module.add_class::<packet::PacketHeader>()?;
     module.add_class::<packet::Packet>()?;
     module.add_class::<packet::PacketParser>()?;

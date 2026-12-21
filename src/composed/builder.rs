@@ -1,5 +1,4 @@
 use std::{
-    convert::TryFrom,
     fs,
     io::Read,
     path::{Path, PathBuf},
@@ -11,12 +10,14 @@ use pgp::{
         EncryptionSeipdV1, EncryptionSeipdV2, MessageBuilder as PgpMessageBuilder,
     },
     crypto::{
-        aead::{AeadAlgorithm, ChunkSize},
-        hash::HashAlgorithm,
-        sym::SymmetricKeyAlgorithm,
+        aead::{AeadAlgorithm as PgpAeadAlgorithm, ChunkSize as PgpChunkSize},
+        hash::HashAlgorithm as PgpHashAlgorithm,
+        sym::SymmetricKeyAlgorithm as PgpSymmetricKeyAlgorithm,
     },
-    packet::DataMode,
-    types::{CompressionAlgorithm, Password, StringToKey as PgpStringToKey},
+    packet::DataMode as PgpDataMode,
+    types::{
+        CompressionAlgorithm as PgpCompressionAlgorithm, Password, StringToKey as PgpStringToKey,
+    },
 };
 use pyo3::{
     prelude::*,
@@ -24,8 +25,8 @@ use pyo3::{
 };
 
 use crate::conversions::{
-    NameInput, aead_algorithm_from_name, compression_algorithm_from_name,
-    symmetric_algorithm_from_name,
+    AeadAlgorithmInput, ChunkSizeInput, CompressionAlgorithmInput, DataModeInput,
+    HashAlgorithmInput, SymmetricKeyAlgorithmInput,
 };
 use crate::{
     Headers,
@@ -34,22 +35,18 @@ use crate::{
     },
     serialization::raw_session_key_from_bytes,
     to_py_err,
-    types::PyStringToKey,
+    types::StringToKey,
 };
 
-#[pyclass(
-    module = "openpgp.composed",
-    name = "ArmorOptions",
-    skip_from_py_object
-)]
+#[pyclass(module = "openpgp.composed", skip_from_py_object)]
 #[derive(Clone)]
-pub(crate) struct PyArmorOptions {
+pub(crate) struct ArmorOptions {
     pub(crate) headers: Option<Headers>,
     pub(crate) include_checksum: bool,
 }
 
 #[pymethods]
-impl PyArmorOptions {
+impl ArmorOptions {
     #[new]
     #[pyo3(signature = (headers=None, include_checksum=true))]
     fn new(headers: Option<Headers>, include_checksum: bool) -> Self {
@@ -98,7 +95,7 @@ struct RecipientEncryptionConfig {
 struct SignatureConfig {
     signer: SecretSigner,
     password: String,
-    hash_algorithm: HashAlgorithm,
+    hash_algorithm: PgpHashAlgorithm,
 }
 
 enum MessageBuilderSource {
@@ -111,15 +108,15 @@ enum MessageBuilderSource {
 enum EncryptionConfig {
     Plaintext,
     SeipdV1 {
-        symmetric_algorithm: SymmetricKeyAlgorithm,
+        symmetric_algorithm: PgpSymmetricKeyAlgorithm,
         session_key: Vec<u8>,
         recipients: Vec<RecipientEncryptionConfig>,
         passwords: Vec<PasswordEncryptionConfig>,
     },
     SeipdV2 {
-        symmetric_algorithm: SymmetricKeyAlgorithm,
-        aead_algorithm: AeadAlgorithm,
-        chunk_size: ChunkSize,
+        symmetric_algorithm: PgpSymmetricKeyAlgorithm,
+        aead_algorithm: PgpAeadAlgorithm,
+        chunk_size: PgpChunkSize,
         session_key: Vec<u8>,
         recipients: Vec<RecipientEncryptionConfig>,
         passwords: Vec<PasswordEncryptionConfig>,
@@ -140,7 +137,7 @@ enum MessageBuilderSignatureType {
 
 struct MessageBuilderConfig {
     source: MessageBuilderSource,
-    compression: Option<CompressionAlgorithm>,
+    compression: Option<PgpCompressionAlgorithm>,
     partial_chunk_size: u32,
     data_mode: MessageBuilderDataMode,
     signature_type: MessageBuilderSignatureType,
@@ -178,25 +175,20 @@ impl MessageBuilderConfig {
     }
 }
 
-fn message_builder_data_mode_from_name(value: &str) -> PyResult<MessageBuilderDataMode> {
-    match value.to_ascii_lowercase().as_str() {
-        "binary" => Ok(MessageBuilderDataMode::Binary),
-        "utf8" | "utf-8" => Ok(MessageBuilderDataMode::Utf8),
+fn message_builder_data_mode(mode: PgpDataMode) -> PyResult<MessageBuilderDataMode> {
+    match mode {
+        PgpDataMode::Binary => Ok(MessageBuilderDataMode::Binary),
+        PgpDataMode::Utf8 => Ok(MessageBuilderDataMode::Utf8),
         _ => Err(to_py_err(
             "unsupported data mode; expected 'binary' or 'utf8'",
         )),
     }
 }
 
-fn chunk_size_from_number(value: u8) -> PyResult<ChunkSize> {
-    ChunkSize::try_from(value)
-        .map_err(|_| to_py_err("unsupported chunk size; expected an integer between 0 and 16"))
-}
-
 fn apply_common_builder_options<R: Read, E: PgpEncryption>(
     builder: &mut PgpMessageBuilder<'_, R, E>,
     partial_chunk_size: u32,
-    compression: &Option<CompressionAlgorithm>,
+    compression: &Option<PgpCompressionAlgorithm>,
     data_mode: MessageBuilderDataMode,
     signature_type: MessageBuilderSignatureType,
 ) -> PyResult<()> {
@@ -208,8 +200,8 @@ fn apply_common_builder_options<R: Read, E: PgpEncryption>(
     }
     builder
         .data_mode(match data_mode {
-            MessageBuilderDataMode::Binary => DataMode::Binary,
-            MessageBuilderDataMode::Utf8 => DataMode::Utf8,
+            MessageBuilderDataMode::Binary => PgpDataMode::Binary,
+            MessageBuilderDataMode::Utf8 => PgpDataMode::Utf8,
         })
         .map_err(to_py_err)?;
     match signature_type {
@@ -820,12 +812,12 @@ fn build_armored_message(
     }
 }
 
-#[pyclass(module = "openpgp.composed", name = "MessageBuilder")]
-pub(crate) struct PyMessageBuilder {
+#[pyclass(module = "openpgp.composed")]
+pub(crate) struct MessageBuilder {
     state: Option<MessageBuilderConfig>,
 }
 
-impl PyMessageBuilder {
+impl MessageBuilder {
     fn config_mut(&mut self) -> PyResult<&mut MessageBuilderConfig> {
         self.state
             .as_mut()
@@ -840,7 +832,7 @@ impl PyMessageBuilder {
 }
 
 #[pymethods]
-impl PyMessageBuilder {
+impl MessageBuilder {
     #[staticmethod]
     fn from_bytes(name: &str, data: &[u8]) -> Self {
         Self {
@@ -871,8 +863,11 @@ impl PyMessageBuilder {
         })
     }
 
-    fn data_mode<'py>(mut slf: PyRefMut<'py, Self>, mode: &str) -> PyResult<PyRefMut<'py, Self>> {
-        slf.config_mut()?.data_mode = message_builder_data_mode_from_name(mode)?;
+    fn data_mode<'py>(
+        mut slf: PyRefMut<'py, Self>,
+        mode: DataModeInput,
+    ) -> PyResult<PyRefMut<'py, Self>> {
+        slf.config_mut()?.data_mode = message_builder_data_mode(mode.0)?;
         Ok(slf)
     }
 
@@ -888,10 +883,9 @@ impl PyMessageBuilder {
 
     fn compression<'py>(
         mut slf: PyRefMut<'py, Self>,
-        compression: NameInput,
+        compression: CompressionAlgorithmInput,
     ) -> PyResult<PyRefMut<'py, Self>> {
-        slf.config_mut()?.compression =
-            compression_algorithm_from_name(Some(compression.as_ref()))?;
+        slf.config_mut()?.compression = Some(compression.0);
         Ok(slf)
     }
 
@@ -907,7 +901,7 @@ impl PyMessageBuilder {
 
     fn seipd_v1<'py>(
         mut slf: PyRefMut<'py, Self>,
-        symmetric_algorithm: NameInput,
+        sym_alg: SymmetricKeyAlgorithmInput,
     ) -> PyResult<PyRefMut<'py, Self>> {
         let config = slf.config_mut()?;
         if !matches!(config.encryption, EncryptionConfig::Plaintext) {
@@ -915,7 +909,7 @@ impl PyMessageBuilder {
                 "message builder is already configured for encryption",
             ));
         }
-        let symmetric_algorithm = symmetric_algorithm_from_name(symmetric_algorithm.as_ref())?;
+        let symmetric_algorithm = sym_alg.0;
         config.encryption = EncryptionConfig::SeipdV1 {
             symmetric_algorithm,
             session_key: symmetric_algorithm
@@ -928,12 +922,12 @@ impl PyMessageBuilder {
         Ok(slf)
     }
 
-    #[pyo3(signature = (symmetric_algorithm, aead_algorithm, chunk_size=None))]
+    #[pyo3(signature = (sym_alg, aead, chunk_size=None))]
     fn seipd_v2<'py>(
         mut slf: PyRefMut<'py, Self>,
-        symmetric_algorithm: NameInput,
-        aead_algorithm: NameInput,
-        chunk_size: Option<u8>,
+        sym_alg: SymmetricKeyAlgorithmInput,
+        aead: AeadAlgorithmInput,
+        chunk_size: Option<ChunkSizeInput>,
     ) -> PyResult<PyRefMut<'py, Self>> {
         let config = slf.config_mut()?;
         if !matches!(config.encryption, EncryptionConfig::Plaintext) {
@@ -941,14 +935,13 @@ impl PyMessageBuilder {
                 "message builder is already configured for encryption",
             ));
         }
-        let symmetric_algorithm = symmetric_algorithm_from_name(symmetric_algorithm.as_ref())?;
+        let symmetric_algorithm = sym_alg.0;
         config.encryption = EncryptionConfig::SeipdV2 {
             symmetric_algorithm,
-            aead_algorithm: aead_algorithm_from_name(aead_algorithm.as_ref())?,
-            chunk_size: match chunk_size {
-                Some(chunk_size) => chunk_size_from_number(chunk_size)?,
-                None => ChunkSize::default(),
-            },
+            aead_algorithm: aead.0,
+            chunk_size: chunk_size
+                .map(|chunk_size| chunk_size.0)
+                .unwrap_or_default(),
             session_key: symmetric_algorithm
                 .new_session_key(rand::thread_rng())
                 .as_ref()
@@ -999,18 +992,18 @@ impl PyMessageBuilder {
         }
     }
 
-    #[pyo3(signature = (key, password=None, hash_algorithm=NameInput::from_static("sha256")))]
+    #[pyo3(signature = (key, password=None, hash_algorithm=HashAlgorithmInput(PgpHashAlgorithm::Sha256)))]
     fn sign<'py>(
         mut slf: PyRefMut<'py, Self>,
         py: Python<'_>,
         key: Py<PyAny>,
         password: Option<&str>,
-        hash_algorithm: NameInput,
+        hash_algorithm: HashAlgorithmInput,
     ) -> PyResult<PyRefMut<'py, Self>> {
         let signature = SignatureConfig {
             signer: secret_signer_from_python(py, key)?,
             password: password.unwrap_or_default().to_string(),
-            hash_algorithm: crate::conversions::hash_algorithm_from_name(hash_algorithm.as_ref())?,
+            hash_algorithm: hash_algorithm.0,
         };
         slf.config_mut()?.signatures.push(signature);
         Ok(slf)
@@ -1060,11 +1053,11 @@ impl PyMessageBuilder {
 
     fn encrypt_with_password<'py>(
         mut slf: PyRefMut<'py, Self>,
-        string_to_key: PyRef<'_, PyStringToKey>,
+        s2k: PyRef<'_, StringToKey>,
         password: &str,
     ) -> PyResult<PyRefMut<'py, Self>> {
         let password_config = PasswordEncryptionConfig {
-            s2k: string_to_key.inner.clone(),
+            s2k: s2k.inner.clone(),
             password: password.to_string(),
         };
         match &mut slf.config_mut()?.encryption {
@@ -1094,7 +1087,7 @@ impl PyMessageBuilder {
     fn to_armored_string(
         mut slf: PyRefMut<'_, Self>,
         py: Python<'_>,
-        opts: Option<PyRef<'_, PyArmorOptions>>,
+        opts: Option<PyRef<'_, ArmorOptions>>,
     ) -> PyResult<String> {
         let config = slf.take_config()?;
         let (headers, include_checksum) = match opts {
@@ -1116,7 +1109,7 @@ impl PyMessageBuilder {
         mut slf: PyRefMut<'_, Self>,
         py: Python<'_>,
         writer: Py<PyAny>,
-        opts: Option<PyRef<'_, PyArmorOptions>>,
+        opts: Option<PyRef<'_, ArmorOptions>>,
     ) -> PyResult<()> {
         let config = slf.take_config()?;
         let (headers, include_checksum) = match opts {
@@ -1145,7 +1138,7 @@ impl PyMessageBuilder {
         mut slf: PyRefMut<'_, Self>,
         py: Python<'_>,
         path: PathBuf,
-        opts: Option<PyRef<'_, PyArmorOptions>>,
+        opts: Option<PyRef<'_, ArmorOptions>>,
     ) -> PyResult<()> {
         let config = slf.take_config()?;
         let (headers, include_checksum) = match opts {

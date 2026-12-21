@@ -1,9 +1,12 @@
 use crate::{
-    conversions::*,
-    crypto::PyHashAlgorithm,
+    crypto::{AeadAlgorithm, CompressionAlgorithm, HashAlgorithm, SymmetricKeyAlgorithm},
     info::*,
-    packet::key_packets::{PublicKey, PublicSubkey},
+    packet::{
+        SignatureType, SignatureVersion,
+        key_packets::{PublicKey, PublicSubkey},
+    },
     to_py_err,
+    types::{ExpirationDuration, Fingerprint, KeyId, Timestamp},
 };
 use pgp::{packet::Signature as PgpSignature, ser::Serialize};
 use pyo3::prelude::*;
@@ -59,23 +62,18 @@ impl Signature {
             .map_err(to_py_err)
     }
 
-    fn version(&self) -> u8 {
-        signature_version_number(self.inner.version())
+    fn version(&self) -> SignatureVersion {
+        SignatureVersion {
+            inner: self.inner.version(),
+        }
     }
 
-    fn typ(&self) -> Option<String> {
-        self.inner
-            .typ()
-            .map(|typ| signature_type_name(typ).to_string())
+    fn typ(&self) -> Option<SignatureType> {
+        self.inner.typ().map(|inner| SignatureType { inner })
     }
 
-    fn hash_alg(&self) -> Option<String> {
-        self.inner.hash_alg().map(normalized_algorithm_name)
-    }
-
-    /// Return the native rPGP hash algorithm enum.
-    fn hash_algorithm(&self) -> Option<PyHashAlgorithm> {
-        self.inner.hash_alg().map(|inner| PyHashAlgorithm { inner })
+    fn hash_alg(&self) -> Option<HashAlgorithm> {
+        self.inner.hash_alg().map(|inner| HashAlgorithm { inner })
     }
 
     fn signed_hash_value(&self) -> Option<Vec<u8>> {
@@ -86,52 +84,75 @@ impl Signature {
         signature_salt(&self.inner)
     }
 
-    fn key_expiration_time(&self) -> Option<u32> {
+    fn key_expiration_time(&self) -> Option<ExpirationDuration> {
         self.inner
             .key_expiration_time()
-            .map(|duration| duration.as_secs())
+            .map(|inner| ExpirationDuration { inner })
     }
 
-    fn signature_expiration_time(&self) -> Option<u32> {
+    fn signature_expiration_time(&self) -> Option<ExpirationDuration> {
         self.inner
             .signature_expiration_time()
-            .map(|duration| duration.as_secs())
+            .map(|inner| ExpirationDuration { inner })
     }
 
-    fn created(&self) -> Option<u32> {
-        self.inner.created().map(|timestamp| timestamp.as_secs())
+    fn created(&self) -> Option<Timestamp> {
+        self.inner.created().map(|inner| Timestamp { inner })
     }
 
-    fn issuer_key_id(&self) -> Vec<String> {
+    fn issuer_key_id(&self) -> Vec<KeyId> {
         self.inner
             .issuer_key_id()
-            .iter()
-            .map(ToString::to_string)
+            .into_iter()
+            .map(|inner| KeyId { inner: *inner })
             .collect()
     }
 
-    fn issuer_fingerprint(&self) -> Vec<String> {
+    fn issuer_fingerprint(&self) -> Vec<Fingerprint> {
         self.inner
             .issuer_fingerprint()
-            .iter()
-            .map(ToString::to_string)
+            .into_iter()
+            .map(|inner| Fingerprint {
+                inner: inner.clone(),
+            })
             .collect()
     }
 
-    fn preferred_symmetric_algs(&self) -> Vec<String> {
-        symmetric_algorithm_names(self.inner.preferred_symmetric_algs())
+    fn preferred_symmetric_algs(&self) -> Vec<SymmetricKeyAlgorithm> {
+        self.inner
+            .preferred_symmetric_algs()
+            .iter()
+            .map(|inner| SymmetricKeyAlgorithm { inner: *inner })
+            .collect()
     }
 
-    fn preferred_aead_algs(&self) -> Vec<(String, String)> {
-        aead_algorithm_preference_names(self.inner.preferred_aead_algs())
+    fn preferred_aead_algs(&self) -> Vec<(SymmetricKeyAlgorithm, AeadAlgorithm)> {
+        self.inner
+            .preferred_aead_algs()
+            .iter()
+            .map(|(symmetric, aead)| {
+                (
+                    SymmetricKeyAlgorithm { inner: *symmetric },
+                    AeadAlgorithm { inner: *aead },
+                )
+            })
+            .collect()
     }
 
-    fn preferred_hash_algs(&self) -> Vec<String> {
-        hash_algorithm_names(self.inner.preferred_hash_algs())
+    fn preferred_hash_algs(&self) -> Vec<HashAlgorithm> {
+        self.inner
+            .preferred_hash_algs()
+            .iter()
+            .map(|inner| HashAlgorithm { inner: *inner })
+            .collect()
     }
 
-    fn preferred_compression_algs(&self) -> Vec<String> {
-        compression_algorithm_names(self.inner.preferred_compression_algs())
+    fn preferred_compression_algs(&self) -> Vec<CompressionAlgorithm> {
+        self.inner
+            .preferred_compression_algs()
+            .iter()
+            .map(|inner| CompressionAlgorithm { inner: *inner })
+            .collect()
     }
 
     fn key_flags(&self) -> KeyFlags {
@@ -166,10 +187,8 @@ impl Signature {
             .map(revocation_key_from_revocation_key)
     }
 
-    fn signers_userid(&self) -> Option<String> {
-        self.inner
-            .signers_userid()
-            .map(|user_id| String::from_utf8_lossy(user_id.as_ref()).into_owned())
+    fn signers_userid(&self) -> Option<Vec<u8>> {
+        self.inner.signers_userid().map(|user_id| user_id.to_vec())
     }
 
     fn policy_uri(&self) -> Option<String> {
@@ -189,11 +208,17 @@ impl Signature {
     }
 
     fn __repr__(&self) -> String {
-        format!(
-            "Signature(version={}, type={:?})",
-            self.version(),
-            self.typ()
-        )
+        match self.inner.typ() {
+            Some(typ) => format!(
+                "Signature(version={}, type='{}')",
+                signature_version_number(self.inner.version()),
+                signature_type_name(typ)
+            ),
+            None => format!(
+                "Signature(version={}, type=None)",
+                signature_version_number(self.inner.version())
+            ),
+        }
     }
 }
 

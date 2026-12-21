@@ -76,7 +76,7 @@ secret_key.verify_bindings()
 
 assert secret_key.to_public_key().fingerprint == public_key.fingerprint
 assert public_key.primary_key.fingerprint == public_key.fingerprint
-assert public_key.details.users[0].id == public_key.user_ids[0]
+assert public_key.details.users[0].id.as_str() == public_key.user_ids[0]
 
 for signed_subkey in public_key.public_subkeys:
     print(signed_subkey.key.fingerprint)
@@ -90,6 +90,8 @@ print(params.kind)
 
 ```python
 from openpgp.composed import Message, MessageBuilder
+from openpgp.crypto.hash import HashAlgorithm
+from openpgp.packet import SignatureType
 
 armored = (
     MessageBuilder.from_bytes("message.txt", b"hello world")
@@ -100,7 +102,9 @@ armored = (
 message, _ = Message.from_armor(armored)
 signature = message.verify(public_key)
 
-assert signature.hash_alg() == "sha256"
+assert signature.hash_alg() == HashAlgorithm.Sha256
+assert signature.typ() == SignatureType.Binary
+assert signature.issuer_fingerprint() == [public_key.fingerprint]
 assert message.as_data_string() == "hello world"
 ```
 
@@ -110,6 +114,7 @@ assert message.as_data_string() == "hello world"
 import os
 
 from openpgp.composed import DetachedSignature
+from openpgp.crypto.hash import HashAlgorithm
 
 
 class SecureRandom:
@@ -126,7 +131,7 @@ signature = DetachedSignature.sign_binary_data(
 )
 
 signature.verify(public_key, b"payload")
-assert signature.signature.hash_alg() == "sha512"
+assert signature.signature.hash_alg() == HashAlgorithm.Sha512
 ```
 
 ### Work with cleartext signatures
@@ -226,7 +231,8 @@ from openpgp.composed import (
     SecretKeyParamsBuilder,
     SubkeyParamsBuilder,
 )
-from openpgp.types import PacketHeaderVersion, S2kParams, StringToKey
+from openpgp.crypto.public_key import PublicKeyAlgorithm
+from openpgp.types import KeyVersion, PacketHeaderVersion, S2kParams, StringToKey
 
 secret_key = (
     SecretKeyParamsBuilder()
@@ -255,7 +261,8 @@ public_key = secret_key.to_public_key()
 secret_key.verify_bindings()
 public_key.verify_bindings()
 
-assert public_key.public_key_algorithm == "ed25519"
+assert public_key.version == KeyVersion.V6
+assert public_key.algorithm == PublicKeyAlgorithm.Ed25519
 assert public_key.public_params.kind == "ed25519"
 ```
 
@@ -307,7 +314,7 @@ secret_key = (
 )
 public_key = secret_key.to_public_key()
 
-assert public_key.public_key_algorithm == "ml-dsa-65-ed25519"
+assert public_key.algorithm == PublicKeyAlgorithm.MlDsa65Ed25519
 assert PublicKeyAlgorithm.MlDsa65Ed25519.is_pqc()
 assert len(public_key.public_params.ml_dsa) == 1952
 

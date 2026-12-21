@@ -4,12 +4,16 @@ use crate::composed::key_details::{
     signed_public_subkey_from_raw, signed_secret_subkey_from_raw,
 };
 use crate::conversions::*;
-use crate::info::{lossy_user_ids, public_key_algorithm_name};
+use crate::crypto::PublicKeyAlgorithm;
+use crate::info::lossy_user_ids;
 use crate::packet::key_packets::{
     PublicKey, SecretKey, public_key_packet_object, secret_key_packet_object,
 };
 use crate::serialization::*;
-use crate::types::{PyPacketHeaderVersion, PyS2kParams, public_params::public_params_object};
+use crate::types::{
+    Fingerprint, KeyId, KeyVersion, PacketHeaderVersion, S2kParams, Timestamp,
+    public_params::public_params_object,
+};
 use crate::*;
 use pgp::composed::{
     Encryption as PgpEncryption, EncryptionSeipdV1, EncryptionSeipdV2,
@@ -95,32 +99,42 @@ impl SignedPublicKey {
 
     /// The RFC 9580 fingerprint of the primary key.
     #[getter]
-    fn fingerprint(&self) -> String {
-        self.inner.fingerprint().to_string()
+    fn fingerprint(&self) -> Fingerprint {
+        Fingerprint {
+            inner: self.inner.fingerprint(),
+        }
     }
 
     /// The legacy key identifier of the primary key.
     #[getter]
-    fn key_id(&self) -> String {
-        self.inner.legacy_key_id().to_string()
+    fn legacy_key_id(&self) -> KeyId {
+        KeyId {
+            inner: self.inner.legacy_key_id(),
+        }
     }
 
-    /// The OpenPGP key-packet version number of the primary key.
+    /// The OpenPGP key-packet version of the primary key.
     #[getter]
-    fn version(&self) -> u8 {
-        key_version_number(self.inner.primary_key.version())
+    fn version(&self) -> KeyVersion {
+        KeyVersion {
+            inner: self.inner.primary_key.version(),
+        }
     }
 
-    /// The primary key packet's creation time as seconds since the Unix epoch.
+    /// The primary key packet's creation time.
     #[getter]
-    fn created_at(&self) -> u32 {
-        self.inner.primary_key.created_at().as_secs()
+    fn created_at(&self) -> Timestamp {
+        Timestamp {
+            inner: self.inner.primary_key.created_at(),
+        }
     }
 
     /// The primary key packet's public-key algorithm.
     #[getter]
-    fn public_key_algorithm(&self) -> String {
-        public_key_algorithm_name(self.inner.primary_key.algorithm()).to_string()
+    fn algorithm(&self) -> PublicKeyAlgorithm {
+        PublicKeyAlgorithm {
+            inner: self.inner.primary_key.algorithm(),
+        }
     }
 
     /// Structured algorithm-specific public-key metadata from `KeyDetails.public_params()`.
@@ -131,8 +145,8 @@ impl SignedPublicKey {
 
     /// The RFC 9580 packet-header framing used by the primary key packet.
     #[getter]
-    fn packet_version(&self) -> PyPacketHeaderVersion {
-        PyPacketHeaderVersion {
+    fn packet_version(&self) -> PacketHeaderVersion {
+        PacketHeaderVersion {
             inner: self.inner.primary_key.packet_header_version(),
         }
     }
@@ -184,15 +198,15 @@ impl SignedPublicKey {
     /// Serialize the transferable public key as ASCII armor.
     fn to_armored(&self) -> PyResult<String> {
         self.inner
-            .to_armored_string(ArmorOptions::default())
+            .to_armored_string(PgpArmorOptions::default())
             .map_err(to_py_err)
     }
 
     fn __repr__(&self) -> String {
         format!(
-            "SignedPublicKey(fingerprint='{}', key_id='{}')",
-            self.fingerprint(),
-            self.key_id()
+            "SignedPublicKey(fingerprint='{}', legacy_key_id='{}')",
+            self.fingerprint().inner,
+            self.legacy_key_id().inner
         )
     }
 }
@@ -274,40 +288,42 @@ impl SignedSecretKey {
 
     /// The RFC 9580 fingerprint of the primary key.
     #[getter]
-    fn fingerprint(&self) -> String {
-        self.inner
-            .primary_key
-            .public_key()
-            .fingerprint()
-            .to_string()
+    fn fingerprint(&self) -> Fingerprint {
+        Fingerprint {
+            inner: self.inner.primary_key.public_key().fingerprint(),
+        }
     }
 
     /// The legacy key identifier of the primary key.
     #[getter]
-    fn key_id(&self) -> String {
-        self.inner
-            .primary_key
-            .public_key()
-            .legacy_key_id()
-            .to_string()
+    fn legacy_key_id(&self) -> KeyId {
+        KeyId {
+            inner: self.inner.primary_key.public_key().legacy_key_id(),
+        }
     }
 
-    /// The OpenPGP key-packet version number of the primary key.
+    /// The OpenPGP key-packet version of the primary key.
     #[getter]
-    fn version(&self) -> u8 {
-        key_version_number(self.inner.primary_key.version())
+    fn version(&self) -> KeyVersion {
+        KeyVersion {
+            inner: self.inner.primary_key.version(),
+        }
     }
 
-    /// The primary key packet's creation time as seconds since the Unix epoch.
+    /// The primary key packet's creation time.
     #[getter]
-    fn created_at(&self) -> u32 {
-        self.inner.primary_key.created_at().as_secs()
+    fn created_at(&self) -> Timestamp {
+        Timestamp {
+            inner: self.inner.primary_key.created_at(),
+        }
     }
 
     /// The primary key packet's public-key algorithm.
     #[getter]
-    fn public_key_algorithm(&self) -> String {
-        public_key_algorithm_name(self.inner.primary_key.algorithm()).to_string()
+    fn algorithm(&self) -> PublicKeyAlgorithm {
+        PublicKeyAlgorithm {
+            inner: self.inner.primary_key.algorithm(),
+        }
     }
 
     /// Structured algorithm-specific public-key metadata from `KeyDetails.public_params()`.
@@ -318,8 +334,8 @@ impl SignedSecretKey {
 
     /// The RFC 9580 packet-header framing used by the primary secret-key packet.
     #[getter]
-    fn packet_version(&self) -> PyPacketHeaderVersion {
-        PyPacketHeaderVersion {
+    fn packet_version(&self) -> PacketHeaderVersion {
+        PacketHeaderVersion {
             inner: self.inner.primary_key.packet_header_version(),
         }
     }
@@ -357,7 +373,7 @@ impl SignedSecretKey {
     /// Return the primary secret key packet's RFC 9580 S2K protection parameters.
     ///
     /// Unprotected keys return an ``S2kParams`` instance with usage ``"unprotected"``.
-    fn primary_secret_s2k(&self) -> PyS2kParams {
+    fn primary_secret_s2k(&self) -> S2kParams {
         s2k_params_from_secret_params(self.inner.primary_key.secret_params())
     }
 
@@ -382,7 +398,7 @@ impl SignedSecretKey {
     }
 
     /// Return RFC 9580 S2K protection parameters for each secret subkey packet.
-    fn secret_subkey_s2ks(&self) -> Vec<PyS2kParams> {
+    fn secret_subkey_s2ks(&self) -> Vec<S2kParams> {
         self.inner
             .secret_subkeys
             .iter()
@@ -410,15 +426,15 @@ impl SignedSecretKey {
     /// Serialize the transferable secret key as ASCII armor.
     fn to_armored(&self) -> PyResult<String> {
         self.inner
-            .to_armored_string(ArmorOptions::default())
+            .to_armored_string(PgpArmorOptions::default())
             .map_err(to_py_err)
     }
 
     fn __repr__(&self) -> String {
         format!(
-            "SignedSecretKey(fingerprint='{}', key_id='{}')",
-            self.fingerprint(),
-            self.key_id()
+            "SignedSecretKey(fingerprint='{}', legacy_key_id='{}')",
+            self.fingerprint().inner,
+            self.legacy_key_id().inner
         )
     }
 }
@@ -544,10 +560,10 @@ impl PublicRecipient {
         &self,
         session_key: &PgpRawSessionKey,
         version: EncryptionVersion,
-        symmetric_algorithm: SymmetricKeyAlgorithm,
+        symmetric_algorithm: PgpSymmetricKeyAlgorithm,
         anonymous_recipient: bool,
     ) -> PyResult<PgpPublicKeyEncryptedSessionKey> {
-        let packet = match self {
+        match self {
             Self::Certificate(recipient) => {
                 if let Some(subkey) = recipient
                     .public_subkeys
@@ -561,6 +577,7 @@ impl PublicRecipient {
                                 session_key,
                                 symmetric_algorithm,
                                 subkey,
+                                anonymous_recipient,
                             )
                             .map_err(to_py_err)
                         }
@@ -569,6 +586,7 @@ impl PublicRecipient {
                                 rand::thread_rng(),
                                 session_key,
                                 subkey,
+                                anonymous_recipient,
                             )
                             .map_err(to_py_err)
                         }
@@ -581,6 +599,7 @@ impl PublicRecipient {
                                 session_key,
                                 symmetric_algorithm,
                                 recipient,
+                                anonymous_recipient,
                             )
                             .map_err(to_py_err)
                         }
@@ -589,6 +608,7 @@ impl PublicRecipient {
                                 rand::thread_rng(),
                                 session_key,
                                 recipient,
+                                anonymous_recipient,
                             )
                             .map_err(to_py_err)
                         }
@@ -610,6 +630,7 @@ impl PublicRecipient {
                             session_key,
                             symmetric_algorithm,
                             subkey,
+                            anonymous_recipient,
                         )
                         .map_err(to_py_err)
                     }
@@ -618,42 +639,13 @@ impl PublicRecipient {
                             rand::thread_rng(),
                             session_key,
                             subkey,
+                            anonymous_recipient,
                         )
                         .map_err(to_py_err)
                     }
                 }
             }
-        }?;
-
-        Ok(if anonymous_recipient {
-            match packet {
-                PgpPublicKeyEncryptedSessionKey::V3 {
-                    packet_header,
-                    id: _,
-                    pk_algo,
-                    values,
-                } => PgpPublicKeyEncryptedSessionKey::V3 {
-                    packet_header,
-                    id: KeyId::WILDCARD,
-                    pk_algo,
-                    values,
-                },
-                PgpPublicKeyEncryptedSessionKey::V6 {
-                    packet_header,
-                    fingerprint: _,
-                    pk_algo,
-                    values,
-                } => PgpPublicKeyEncryptedSessionKey::V6 {
-                    packet_header,
-                    fingerprint: None,
-                    pk_algo,
-                    values,
-                },
-                other => other,
-            }
-        } else {
-            packet
-        })
+        }
     }
 }
 
@@ -668,7 +660,7 @@ impl SecretSigner {
         &'a self,
         builder: &mut PgpMessageBuilder<'a, R, E>,
         password: Password,
-        hash_algorithm: HashAlgorithm,
+        hash_algorithm: PgpHashAlgorithm,
     ) {
         match self {
             Self::Certificate(signer) => {
@@ -684,8 +676,8 @@ impl SecretSigner {
         &self,
         text: &str,
         password: &Password,
-        hash_algorithm: HashAlgorithm,
-    ) -> pgp::errors::Result<Signature> {
+        hash_algorithm: PgpHashAlgorithm,
+    ) -> pgp::errors::Result<PgpSignature> {
         match self {
             Self::Certificate(signer) => PgpDetachedSignature::sign_text_data(
                 rand::thread_rng(),
