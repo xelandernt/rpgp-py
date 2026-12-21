@@ -2076,3 +2076,19 @@ def test_inputs_accept_the_matching_class_or_its_name() -> None:
         builder.data_mode(DataMode.Text)
     with pytest.raises(Error, match="unsupported hash algorithm"):
         StringToKey.iterated(cast(Any, "sha-unknown"), 96)
+
+
+def test_ecdsa_signature_with_a_hash_shorter_than_the_curve_is_rejected() -> None:
+    public_key, _ = SignedPublicKey.from_armor(
+        read_fixture_text("ecdsa-weak-hash/p384.pub.asc")
+    )
+    strong, _ = DetachedSignature.from_armor(
+        read_fixture_text("ecdsa-weak-hash/hello.sha384.sig.asc")
+    )
+    weak, _ = DetachedSignature.from_armor(
+        read_fixture_text("ecdsa-weak-hash/hello.sha256.sig.asc")
+    )
+
+    strong.verify(public_key, b"hello")
+    with pytest.raises(Error, match="hash algorithm Sha256 is too weak for key P384"):
+        weak.verify(public_key, b"hello")

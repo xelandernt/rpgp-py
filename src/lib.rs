@@ -36,7 +36,7 @@ use pgp::{
     },
     ser::Serialize,
     types::{
-        CompressionAlgorithm as PgpCompressionAlgorithm, EcdsaPublicParams as PgpEcdsaPublicParams,
+        CompressionAlgorithm as PgpCompressionAlgorithm,
         EddsaLegacyPublicParams as PgpEddsaLegacyPublicParams, KeyDetails, KeyId as PgpKeyId,
         KeyVersion as PgpKeyVersion, PacketHeaderVersion as PgpPacketHeaderVersion,
         PacketLength as PgpPacketLength, Password, PublicParams as PgpPublicParams,

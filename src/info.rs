@@ -262,36 +262,10 @@ pub(crate) fn public_params_info_from_params(params: &PgpPublicParams) -> Public
         PgpPublicParams::DSA(params) => {
             info.dsa_bits = Some(params.key.components().p().bit_width());
         }
-        PgpPublicParams::ECDSA(params) => match params {
-            PgpEcdsaPublicParams::P256 { .. } => {
-                set_curve_metadata(&mut info, &PgpEccCurve::P256);
-                info.is_supported = Some(true);
-            }
-            PgpEcdsaPublicParams::P384 { .. } => {
-                set_curve_metadata(&mut info, &PgpEccCurve::P384);
-                info.is_supported = Some(true);
-            }
-            PgpEcdsaPublicParams::P521 { .. } => {
-                set_curve_metadata(&mut info, &PgpEccCurve::P521);
-                info.is_supported = Some(true);
-            }
-            PgpEcdsaPublicParams::Secp256k1 { .. } => {
-                set_curve_metadata(&mut info, &PgpEccCurve::Secp256k1);
-                info.is_supported = Some(true);
-            }
-            PgpEcdsaPublicParams::BrainpoolP256 { .. } => {
-                set_curve_metadata(&mut info, &PgpEccCurve::BrainpoolP256r1);
-                info.is_supported = Some(true);
-            }
-            PgpEcdsaPublicParams::BrainpoolP384 { .. } => {
-                set_curve_metadata(&mut info, &PgpEccCurve::BrainpoolP384r1);
-                info.is_supported = Some(true);
-            }
-            PgpEcdsaPublicParams::Unsupported { curve, .. } => {
-                set_curve_metadata(&mut info, curve);
-                info.is_supported = Some(false);
-            }
-        },
+        PgpPublicParams::ECDSA(params) => {
+            set_curve_metadata(&mut info, &params.curve());
+            info.is_supported = Some(params.is_supported());
+        }
         PgpPublicParams::ECDH(params) => {
             set_curve_metadata(&mut info, &params.curve_params.curve());
             info.is_supported = Some(params.is_supported());

@@ -9,12 +9,11 @@ use pgp::{
     types::{
         EcdhKdfType as PgpEcdhKdfType, EcdhPublicParamsCurve as PgpEcdhPublicParamsCurve,
         EcdsaPublicParams as PgpEcdsaPublicParams,
-        EddsaLegacyPublicParams as PgpEddsaLegacyPublicParams, Mpi as PgpMpi,
-        PublicParams as PgpPublicParams,
+        EddsaLegacyPublicParams as PgpEddsaLegacyPublicParams, PublicParams as PgpPublicParams,
     },
 };
 use pyo3::{PyClass, PyClassInitializer, basic::CompareOp, prelude::*, types::PyAny};
-use rsa::traits::PublicKeyParts;
+use rsa::{BoxedUint, traits::PublicKeyParts};
 
 #[pyclass(subclass, module = "openpgp.types", skip_from_py_object)]
 #[derive(Clone)]
@@ -131,8 +130,8 @@ fn unsupported_public_params(kind: &str) -> PyErr {
     to_py_err(format!("public params object is not {kind} params"))
 }
 
-fn mpi_bytes(value: impl Into<PgpMpi>) -> Vec<u8> {
-    PgpMpi::from_slice(value.into().as_ref()).as_ref().to_vec()
+fn be_bytes(value: &BoxedUint) -> Vec<u8> {
+    value.to_be_bytes_trimmed_vartime().into_vec()
 }
 
 fn ecdh_curve_point(curve: &PgpEcdhPublicParamsCurve) -> Option<Vec<u8>> {
@@ -450,8 +449,8 @@ impl RsaPublicParams {
         let base = public_params_base(slf);
         match &base.inner {
             PgpPublicParams::RSA(params) => Ok(RsaPublicKey {
-                n: mpi_bytes(params.key.n()),
-                e: mpi_bytes(params.key.e()),
+                n: be_bytes(params.key.n()),
+                e: be_bytes(params.key.e()),
             }),
             _ => Err(unsupported_public_params("rsa")),
         }
@@ -467,10 +466,10 @@ impl DsaPublicParams {
             PgpPublicParams::DSA(params) => {
                 let components = params.key.components();
                 Ok(DsaPublicKey {
-                    p: mpi_bytes(components.p()),
-                    q: mpi_bytes(components.q()),
-                    g: mpi_bytes(components.g()),
-                    y: mpi_bytes(params.key.y()),
+                    p: be_bytes(components.p()),
+                    q: be_bytes(components.q()),
+                    g: be_bytes(components.g()),
+                    y: be_bytes(params.key.y()),
                 })
             }
             _ => Err(unsupported_public_params("dsa")),
@@ -808,5 +807,18 @@ impl UnknownPublicParams {
             PgpPublicParams::Unknown { data } => Ok(data.to_vec()),
             _ => Err(unsupported_public_params("unknown")),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn be_bytes_drops_the_padding_of_a_wider_integer() {
+        let padded = BoxedUint::from_be_slice(&[0x01, 0x02, 0x03], 128).unwrap();
+
+        assert_eq!(padded.to_be_bytes().len(), 16);
+        assert_eq!(be_bytes(&padded), [0x01, 0x02, 0x03]);
     }
 }
