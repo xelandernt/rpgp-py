@@ -46,7 +46,7 @@ fn armored_input(source: &Bound<'_, PyAny>) -> PyResult<Vec<u8>> {
 }
 
 /// OpenSSL PKCS#1 armor key type backed by rPGP's ``PKCS1Type``.
-#[pyclass(module = "openpgp.armor", name = "PKCS1Type", from_py_object)]
+#[pyclass(module = "openpgp.armor", name = "PKCS1Type", skip_from_py_object)]
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Pkcs1Type {
     inner: PgpPkcs1Type,
@@ -96,7 +96,7 @@ impl Pkcs1Type {
 }
 
 /// ASCII armor block type backed by rPGP's ``BlockType``.
-#[pyclass(module = "openpgp.armor", name = "BlockType", from_py_object)]
+#[pyclass(module = "openpgp.armor", name = "BlockType", skip_from_py_object)]
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) struct BlockType {
     pub(crate) inner: PgpBlockType,
@@ -242,7 +242,11 @@ impl BlockType {
 }
 
 /// CRC24 result returned by rPGP's armor reader.
-#[pyclass(module = "openpgp.armor", name = "ArmorCrc24Status", from_py_object)]
+#[pyclass(
+    module = "openpgp.armor",
+    name = "ArmorCrc24Status",
+    skip_from_py_object
+)]
 #[derive(Clone, Copy)]
 pub(crate) struct ArmorCrc24Status {
     inner: PgpArmorCrc24Status,
@@ -291,7 +295,7 @@ impl ArmorCrc24Status {
 }
 
 /// Configuration for rPGP's armor reader.
-#[pyclass(module = "openpgp.armor", name = "DearmorOptions", from_py_object)]
+#[pyclass(module = "openpgp.armor", name = "DearmorOptions", skip_from_py_object)]
 #[derive(Clone, Copy)]
 pub(crate) struct DearmorOptions {
     pub(crate) inner: PgpDearmorOptions,

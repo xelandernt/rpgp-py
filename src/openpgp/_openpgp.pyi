@@ -14,7 +14,6 @@ from typing import (
 )
 
 VERSION: str
-MAX_BUFFER_SIZE: int
 
 class Error(ValueError):
     code: str
@@ -133,6 +132,13 @@ PublicKeyAlgorithmName: TypeAlias = Literal[
     "x448",
     "ed25519",
     "ed448",
+    "ml-dsa-65-ed25519",
+    "ml-dsa-87-ed448",
+    "slh-dsa-shake-128s",
+    "slh-dsa-shake-128f",
+    "slh-dsa-shake-256s",
+    "ml-kem-768-x25519",
+    "ml-kem-1024-x448",
     "private-100",
     "private-101",
     "private-102",
@@ -157,6 +163,13 @@ PublicParamsKindName: TypeAlias = Literal[
     "x25519",
     "x448",
     "ed448",
+    "ml-kem-768-x25519",
+    "ml-kem-1024-x448",
+    "ml-dsa-65-ed25519",
+    "ml-dsa-87-ed448",
+    "slh-dsa-shake-128s",
+    "slh-dsa-shake-128f",
+    "slh-dsa-shake-256s",
     "unknown",
 ]
 EncryptionRecipient: TypeAlias = Union[SignedPublicKey, SignedPublicSubKey]
@@ -376,6 +389,13 @@ class PublicKeyAlgorithm:
     X448: PublicKeyAlgorithm
     Ed25519: PublicKeyAlgorithm
     Ed448: PublicKeyAlgorithm
+    MlDsa65Ed25519: PublicKeyAlgorithm
+    MlDsa87Ed448: PublicKeyAlgorithm
+    SlhDsaShake128s: PublicKeyAlgorithm
+    SlhDsaShake128f: PublicKeyAlgorithm
+    SlhDsaShake256s: PublicKeyAlgorithm
+    MlKem768X25519: PublicKeyAlgorithm
+    MlKem1024X448: PublicKeyAlgorithm
     def __init__(self, value: int) -> None: ...
     @property
     def value(self) -> str: ...
@@ -534,6 +554,20 @@ class KeyType:
     def x25519() -> KeyType: ...
     @staticmethod
     def x448() -> KeyType: ...
+    @staticmethod
+    def ml_kem768_x25519() -> KeyType: ...
+    @staticmethod
+    def ml_kem1024_x448() -> KeyType: ...
+    @staticmethod
+    def ml_dsa65_ed25519() -> KeyType: ...
+    @staticmethod
+    def ml_dsa87_ed448() -> KeyType: ...
+    @staticmethod
+    def slh_dsa_shake128s() -> KeyType: ...
+    @staticmethod
+    def slh_dsa_shake128f() -> KeyType: ...
+    @staticmethod
+    def slh_dsa_shake256s() -> KeyType: ...
     def can_sign(self) -> bool: ...
     def can_encrypt(self) -> bool: ...
 
@@ -761,6 +795,42 @@ class X448PublicParams(PublicParams):
     def key(self) -> bytes: ...
 
 class Ed448PublicParams(PublicParams):
+    @property
+    def key(self) -> bytes: ...
+
+class MlKem768X25519PublicParams(PublicParams):
+    @property
+    def x25519_key(self) -> bytes: ...
+    @property
+    def ml_kem_key(self) -> bytes: ...
+
+class MlKem1024X448PublicParams(PublicParams):
+    @property
+    def x448_key(self) -> bytes: ...
+    @property
+    def ml_kem_key(self) -> bytes: ...
+
+class MlDsa65Ed25519PublicParams(PublicParams):
+    @property
+    def ed25519(self) -> bytes: ...
+    @property
+    def ml_dsa(self) -> bytes: ...
+
+class MlDsa87Ed448PublicParams(PublicParams):
+    @property
+    def ed448(self) -> bytes: ...
+    @property
+    def ml_dsa(self) -> bytes: ...
+
+class SlhDsaShake128sPublicParams(PublicParams):
+    @property
+    def key(self) -> bytes: ...
+
+class SlhDsaShake128fPublicParams(PublicParams):
+    @property
+    def key(self) -> bytes: ...
+
+class SlhDsaShake256sPublicParams(PublicParams):
     @property
     def key(self) -> bytes: ...
 

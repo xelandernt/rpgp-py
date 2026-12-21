@@ -11,7 +11,7 @@ use std::sync::Mutex;
 
 /// This mirrors rPGP's `EncryptionCaps` builder enum and RFC 9580 key-flags semantics for the
 /// "encrypt communications" and "encrypt storage" flags.
-#[pyclass(module = "openpgp.composed", from_py_object)]
+#[pyclass(module = "openpgp.composed", skip_from_py_object)]
 #[derive(Clone, Copy)]
 pub(crate) struct EncryptionCaps {
     pub(crate) inner: PgpEncryptionCaps,
@@ -127,6 +127,55 @@ impl KeyType {
     fn x448() -> Self {
         Self {
             inner: PgpKeyType::X448,
+        }
+    }
+
+    #[staticmethod]
+    fn ml_kem768_x25519() -> Self {
+        Self {
+            inner: PgpKeyType::MlKem768X25519,
+        }
+    }
+
+    #[staticmethod]
+    fn ml_kem1024_x448() -> Self {
+        Self {
+            inner: PgpKeyType::MlKem1024X448,
+        }
+    }
+
+    #[staticmethod]
+    fn ml_dsa65_ed25519() -> Self {
+        Self {
+            inner: PgpKeyType::MlDsa65Ed25519,
+        }
+    }
+
+    #[staticmethod]
+    fn ml_dsa87_ed448() -> Self {
+        Self {
+            inner: PgpKeyType::MlDsa87Ed448,
+        }
+    }
+
+    #[staticmethod]
+    fn slh_dsa_shake128s() -> Self {
+        Self {
+            inner: PgpKeyType::SlhDsaShake128s,
+        }
+    }
+
+    #[staticmethod]
+    fn slh_dsa_shake128f() -> Self {
+        Self {
+            inner: PgpKeyType::SlhDsaShake128f,
+        }
+    }
+
+    #[staticmethod]
+    fn slh_dsa_shake256s() -> Self {
+        Self {
+            inner: PgpKeyType::SlhDsaShake256s,
         }
     }
 

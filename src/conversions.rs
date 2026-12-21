@@ -185,6 +185,13 @@ pub(crate) fn key_type_name(key_type: &PgpKeyType) -> String {
         PgpKeyType::Ed448 => "ed448".to_string(),
         PgpKeyType::X25519 => "x25519".to_string(),
         PgpKeyType::X448 => "x448".to_string(),
+        PgpKeyType::MlKem768X25519 => "ml_kem768_x25519".to_string(),
+        PgpKeyType::MlKem1024X448 => "ml_kem1024_x448".to_string(),
+        PgpKeyType::MlDsa65Ed25519 => "ml_dsa65_ed25519".to_string(),
+        PgpKeyType::MlDsa87Ed448 => "ml_dsa87_ed448".to_string(),
+        PgpKeyType::SlhDsaShake128s => "slh_dsa_shake128s".to_string(),
+        PgpKeyType::SlhDsaShake128f => "slh_dsa_shake128f".to_string(),
+        PgpKeyType::SlhDsaShake256s => "slh_dsa_shake256s".to_string(),
     }
 }
 

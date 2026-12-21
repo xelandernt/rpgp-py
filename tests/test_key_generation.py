@@ -14,9 +14,22 @@ from openpgp.composed import (
     SignedSecretKey,
     SubkeyParamsBuilder,
 )
+from openpgp.crypto.public_key import PublicKeyAlgorithm
 from openpgp.packet import Signature
 from openpgp.packet import UserAttribute
-from openpgp.types import PacketHeaderVersion, S2kParams, StringToKey
+from openpgp.types import (
+    MlDsa65Ed25519PublicParams,
+    MlDsa87Ed448PublicParams,
+    MlKem768X25519PublicParams,
+    MlKem1024X448PublicParams,
+    PacketHeaderVersion,
+    PublicParams,
+    S2kParams,
+    SlhDsaShake128fPublicParams,
+    SlhDsaShake128sPublicParams,
+    SlhDsaShake256sPublicParams,
+    StringToKey,
+)
 
 
 SymmetricPreferenceName = Literal["aes128", "aes192", "aes256"]
@@ -1455,3 +1468,247 @@ def test_packet_version_is_exposed_on_keys_and_subkey_bindings(
         expected_primary_version,
         expected_subkey_version,
     ]
+
+
+class PqcKeyCase(NamedTuple):
+    key_type: Callable[[], KeyType]
+    algorithm: str
+    params_type: type[PublicParams]
+    key_parts: dict[str, int]
+    hash_algorithm: HashPreferenceName = "sha3-256"
+
+
+PQC_SIGNING_CASES: Final[list[PqcKeyCase]] = [
+    PqcKeyCase(
+        KeyType.ml_dsa65_ed25519,
+        "ml-dsa-65-ed25519",
+        MlDsa65Ed25519PublicParams,
+        {"ed25519": 32, "ml_dsa": 1952},
+    ),
+    PqcKeyCase(
+        KeyType.ml_dsa87_ed448,
+        "ml-dsa-87-ed448",
+        MlDsa87Ed448PublicParams,
+        {"ed448": 57, "ml_dsa": 2592},
+        "sha3-512",
+    ),
+    PqcKeyCase(
+        KeyType.slh_dsa_shake128s,
+        "slh-dsa-shake-128s",
+        SlhDsaShake128sPublicParams,
+        {"key": 32},
+    ),
+    PqcKeyCase(
+        KeyType.slh_dsa_shake128f,
+        "slh-dsa-shake-128f",
+        SlhDsaShake128fPublicParams,
+        {"key": 32},
+    ),
+    PqcKeyCase(
+        KeyType.slh_dsa_shake256s,
+        "slh-dsa-shake-256s",
+        SlhDsaShake256sPublicParams,
+        {"key": 64},
+        "sha3-512",
+    ),
+]
+PQC_ENCRYPTION_CASES: Final[list[PqcKeyCase]] = [
+    PqcKeyCase(
+        KeyType.ml_kem768_x25519,
+        "ml-kem-768-x25519",
+        MlKem768X25519PublicParams,
+        {"x25519_key": 32, "ml_kem_key": 1184},
+    ),
+    PqcKeyCase(
+        KeyType.ml_kem1024_x448,
+        "ml-kem-1024-x448",
+        MlKem1024X448PublicParams,
+        {"x448_key": 56, "ml_kem_key": 1568},
+    ),
+]
+
+
+def assert_pqc_public_params(params: PublicParams, case: PqcKeyCase) -> None:
+    assert type(params) is case.params_type
+    assert params.kind == case.algorithm
+    assert params.curve is None
+    parts = [getattr(params, name) for name in case.key_parts]
+    assert [len(part) for part in parts] == list(case.key_parts.values())
+    assert b"".join(parts) == params.to_bytes()
+
+
+@pytest.mark.parametrize("case", PQC_SIGNING_CASES, ids=lambda case: case.algorithm)
+def test_generate_pqc_signing_key_roundtrips(case: PqcKeyCase) -> None:
+    """RFC 9980 signing algorithms generate v6 keys that sign and verify."""
+    key_type = case.key_type()
+    assert key_type.can_sign() is True
+    assert key_type.can_encrypt() is False
+
+    secret_key = (
+        SecretKeyParamsBuilder()
+        .version(6)
+        .key_type(key_type)
+        .can_certify(True)
+        .can_sign(True)
+        .primary_user_id("Me-PQC <me-pqc@mail.com>")
+        .build()
+        .generate()
+    )
+    public_key = secret_key.to_public_key()
+
+    secret_key.verify_bindings()
+    public_key.verify_bindings()
+    assert secret_key.public_key_algorithm == case.algorithm
+    assert public_key.public_key_algorithm == case.algorithm
+    assert_pqc_public_params(public_key.public_params, case)
+
+    reparsed_secret, _ = SignedSecretKey.from_armor(secret_key.to_armored())
+    reparsed_public, _ = SignedPublicKey.from_armor(public_key.to_armored())
+    reparsed_public.verify_bindings()
+    assert reparsed_secret.fingerprint == secret_key.fingerprint
+    assert reparsed_public.fingerprint == public_key.fingerprint
+    assert_pqc_public_params(reparsed_public.public_params, case)
+
+    signed = _sign_message(
+        b"post-quantum payload",
+        reparsed_secret,
+        hash_algorithm=case.hash_algorithm,
+    )
+    signed_message, _ = Message.from_armor(signed)
+    signature = signed_message.verify(reparsed_public)
+    assert signature.hash_alg() == case.hash_algorithm
+    assert signed_message.as_data_vec() == b"post-quantum payload"
+
+
+@pytest.mark.parametrize("case", PQC_ENCRYPTION_CASES, ids=lambda case: case.algorithm)
+def test_generate_pqc_encryption_subkey_roundtrips(case: PqcKeyCase) -> None:
+    """RFC 9980 ML-KEM subkeys generate on v6 keys and decrypt what they encrypt."""
+    key_type = case.key_type()
+    assert key_type.can_sign() is False
+    assert key_type.can_encrypt() is True
+
+    secret_key = (
+        build_modern_signing_key(6)
+        .subkey(
+            SubkeyParamsBuilder()
+            .version(6)
+            .key_type(key_type)
+            .can_encrypt(EncryptionCaps.all())
+            .build()
+        )
+        .build()
+        .generate()
+    )
+    public_key = secret_key.to_public_key()
+
+    secret_key.verify_bindings()
+    public_key.verify_bindings()
+    subkey = public_key.public_subkeys[0].key
+    assert subkey.public_key_algorithm == case.algorithm
+    assert_pqc_public_params(subkey.public_params, case)
+
+    reparsed_secret, _ = SignedSecretKey.from_armor(secret_key.to_armored())
+    reparsed_public, _ = SignedPublicKey.from_armor(public_key.to_armored())
+    reparsed_public.verify_bindings()
+    assert_pqc_public_params(reparsed_public.public_subkeys[0].key.public_params, case)
+
+    encrypted = _encrypt_message_to_recipient(
+        b"post-quantum secret", reparsed_public.public_subkeys[0]
+    )
+    encrypted_message, _ = Message.from_armor(encrypted)
+    pkesk = encrypted_message.public_key_encrypted_session_key_packets()[0]
+    assert pkesk.public_key_algorithm == case.algorithm
+    decrypted = encrypted_message.decrypt(None, reparsed_secret)
+    assert decrypted.as_data_vec() == b"post-quantum secret"
+
+
+@pytest.mark.parametrize(
+    ("name", "algorithm_id", "value", "can_sign"),
+    [
+        ("MlDsa65Ed25519", 30, "ml-dsa-65-ed25519", True),
+        ("MlDsa87Ed448", 31, "ml-dsa-87-ed448", True),
+        ("SlhDsaShake128s", 32, "slh-dsa-shake-128s", True),
+        ("SlhDsaShake128f", 33, "slh-dsa-shake-128f", True),
+        ("SlhDsaShake256s", 34, "slh-dsa-shake-256s", True),
+        ("MlKem768X25519", 35, "ml-kem-768-x25519", False),
+        ("MlKem1024X448", 36, "ml-kem-1024-x448", False),
+    ],
+)
+def test_pqc_public_key_algorithms_match_rfc_9980_registry(
+    name: str,
+    algorithm_id: int,
+    value: str,
+    can_sign: bool,
+) -> None:
+    algorithm = getattr(PublicKeyAlgorithm, name)
+
+    assert algorithm == PublicKeyAlgorithm(algorithm_id)
+    assert algorithm.id == algorithm_id
+    assert algorithm.value == value
+    assert algorithm.is_pqc() is True
+    assert algorithm.can_sign() is can_sign
+    assert algorithm.can_encrypt() is not can_sign
+    assert PublicKeyAlgorithm.Ed25519.is_pqc() is False
+
+
+def test_pqc_signatures_require_a_256_bit_digest() -> None:
+    secret_key = (
+        SecretKeyParamsBuilder()
+        .version(6)
+        .key_type(KeyType.ml_dsa65_ed25519())
+        .can_certify(True)
+        .can_sign(True)
+        .primary_user_id("Me-PQC <me-pqc@mail.com>")
+        .build()
+        .generate()
+    )
+
+    with pytest.raises(ValueError, match="digest size >= 256 bits"):
+        _sign_message(b"payload", secret_key, hash_algorithm="sha224")
+
+
+def test_pqc_key_types_follow_rfc_9980_key_version_rules() -> None:
+    """Only ML-KEM-768+X25519 may appear on a v4 key."""
+    with pytest.raises(
+        ValueError, match=r"ML-DSA-65\+Ed25519 is illegal for key version 4"
+    ):
+        (
+            SecretKeyParamsBuilder()
+            .version(4)
+            .key_type(KeyType.ml_dsa65_ed25519())
+            .can_certify(True)
+            .can_sign(True)
+            .primary_user_id("Me-PQC <me-pqc@mail.com>")
+            .build()
+            .generate()
+        )
+
+    def v4_key_with_subkey(key_type: KeyType) -> SignedSecretKey:
+        return (
+            build_modern_signing_key(4)
+            .subkey(
+                SubkeyParamsBuilder()
+                .version(4)
+                .key_type(key_type)
+                .can_encrypt(EncryptionCaps.all())
+                .build()
+            )
+            .build()
+            .generate()
+        )
+
+    with pytest.raises(
+        ValueError, match=r"ML-KEM-1024\+X448 is illegal for key version 4"
+    ):
+        v4_key_with_subkey(KeyType.ml_kem1024_x448())
+
+    secret_key = v4_key_with_subkey(KeyType.ml_kem768_x25519())
+    secret_key.verify_bindings()
+    encrypted = (
+        MessageBuilder.from_bytes("", b"hello world")
+        .seipd_v1("aes256")
+        .encrypt_to_key(secret_key.to_public_key().public_subkeys[0])
+        .to_armored_string()
+    )
+    encrypted_message, _ = Message.from_armor(encrypted)
+    assert encrypted_message.decrypt(None, secret_key).as_data_vec() == b"hello world"
