@@ -1,4 +1,6 @@
 use crate::conversions::*;
+use crate::crypto::PyPublicKeyAlgorithm;
+use crate::types::PyRevocationKeyClass;
 use crate::*;
 use rsa::traits::PublicKeyParts;
 
@@ -70,12 +72,12 @@ pub(crate) fn payload_text_from_source(source: &[u8]) -> PyResult<String> {
     message.as_data_string().map_err(to_py_err)
 }
 
-pub(crate) fn literal_mode_from_source(source: &[u8]) -> PyResult<Option<String>> {
+pub(crate) fn literal_mode_from_source(source: &[u8]) -> PyResult<Option<DataMode>> {
     let message = prepare_message_for_content(source).map_err(to_py_err)?;
     Ok(message
         .literal_data_header()
         .map_err(to_py_err)?
-        .map(|header| data_mode_name(header.mode())))
+        .map(|header| header.mode()))
 }
 
 pub(crate) fn literal_filename_from_source(source: &[u8]) -> PyResult<Option<Vec<u8>>> {
@@ -487,27 +489,12 @@ pub(crate) fn notation_from_notation(notation: &PgpNotation) -> Notation {
     }
 }
 
-pub(crate) fn revocation_key_class_id(class: PgpRevocationKeyClass) -> u8 {
-    match class {
-        PgpRevocationKeyClass::Default => 0x80,
-        PgpRevocationKeyClass::Sensitive => 0xC0,
-    }
-}
-
-pub(crate) fn revocation_key_class_name(class: PgpRevocationKeyClass) -> &'static str {
-    match class {
-        PgpRevocationKeyClass::Default => "default",
-        PgpRevocationKeyClass::Sensitive => "sensitive",
-    }
-}
-
 pub(crate) fn revocation_key_from_revocation_key(
     revocation_key: &PgpRevocationKey,
 ) -> RevocationKey {
     RevocationKey {
-        class_id: revocation_key_class_id(revocation_key.class),
-        class_name: revocation_key_class_name(revocation_key.class).to_string(),
-        public_key_algorithm: public_key_algorithm_name(revocation_key.algorithm).to_string(),
+        class: revocation_key.class,
+        algorithm: revocation_key.algorithm,
         fingerprint: revocation_key.fingerprint.to_vec(),
     }
 }
@@ -844,30 +831,25 @@ impl Notation {
 #[pyclass(module = "openpgp.types", from_py_object)]
 #[derive(Clone)]
 pub(crate) struct RevocationKey {
-    pub(crate) class_id: u8,
-    pub(crate) class_name: String,
-    pub(crate) public_key_algorithm: String,
+    pub(crate) class: PgpRevocationKeyClass,
+    pub(crate) algorithm: PgpPublicKeyAlgorithm,
     pub(crate) fingerprint: Vec<u8>,
 }
 
 #[pymethods]
 impl RevocationKey {
-    /// The numeric revocation-key class octet.
+    /// The revocation-key class; spelled ``class_`` because ``class`` is a Python keyword.
     #[getter]
-    fn class_id(&self) -> u8 {
-        self.class_id
-    }
-
-    /// The normalized revocation-key class name.
-    #[getter]
-    fn class_name(&self) -> String {
-        self.class_name.clone()
+    fn class_(&self) -> PyRevocationKeyClass {
+        PyRevocationKeyClass { inner: self.class }
     }
 
     /// The public-key algorithm carried by the revocation-key subpacket.
     #[getter]
-    fn public_key_algorithm(&self) -> String {
-        self.public_key_algorithm.clone()
+    fn algorithm(&self) -> PyPublicKeyAlgorithm {
+        PyPublicKeyAlgorithm {
+            inner: self.algorithm,
+        }
     }
 
     /// The raw revocation-key fingerprint bytes carried by the signature subpacket.
@@ -878,9 +860,9 @@ impl RevocationKey {
 
     fn __repr__(&self) -> String {
         format!(
-            "RevocationKey(class_name='{}', public_key_algorithm='{}', fingerprint_len={})",
-            self.class_name,
-            self.public_key_algorithm,
+            "RevocationKey(class_={:?}, algorithm='{}', fingerprint_len={})",
+            self.class,
+            public_key_algorithm_name(self.algorithm),
             self.fingerprint.len()
         )
     }

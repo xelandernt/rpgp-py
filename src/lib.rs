@@ -118,6 +118,7 @@ pub(crate) fn _openpgp(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<types::PyMpi>()?;
     module.add_class::<types::PyPacketLength>()?;
     module.add_class::<types::PyTag>()?;
+    module.add_class::<types::PyRevocationKeyClass>()?;
     module.add_class::<composed::SubkeyParams>()?;
     module.add_class::<composed::SubkeyParamsBuilder>()?;
     module.add_class::<composed::SecretKeyParams>()?;
@@ -148,6 +149,9 @@ pub(crate) fn _openpgp(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<packet::SecretKey>()?;
     module.add_class::<packet::SecretSubkey>()?;
     module.add_class::<packet::Signature>()?;
+    module.add_class::<packet::PySignatureType>()?;
+    module.add_class::<packet::PySignatureVersion>()?;
+    module.add_class::<packet::PyDataMode>()?;
     module.add_class::<packet::PacketHeader>()?;
     module.add_class::<packet::Packet>()?;
     module.add_class::<packet::PacketParser>()?;

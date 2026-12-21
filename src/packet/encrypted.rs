@@ -6,23 +6,6 @@ use crate::types::*;
 use crate::*;
 use pyo3::types::PyAny;
 
-pub(crate) fn pkesk_version_number(version: pgp::types::PkeskVersion) -> u8 {
-    match version {
-        pgp::types::PkeskVersion::V3 => 3,
-        pgp::types::PkeskVersion::V6 => 6,
-        pgp::types::PkeskVersion::Other(value) => value,
-    }
-}
-
-pub(crate) fn skesk_version_number(version: pgp::types::SkeskVersion) -> u8 {
-    match version {
-        pgp::types::SkeskVersion::V4 => 4,
-        pgp::types::SkeskVersion::V5 => 5,
-        pgp::types::SkeskVersion::V6 => 6,
-        pgp::types::SkeskVersion::Other(value) => value,
-    }
-}
-
 #[pyclass(module = "openpgp.packet", from_py_object)]
 #[derive(Clone)]
 pub(crate) struct PublicKeyEncryptedSessionKey {
@@ -32,42 +15,41 @@ pub(crate) struct PublicKeyEncryptedSessionKey {
 #[pymethods]
 impl PublicKeyEncryptedSessionKey {
     #[getter]
-    fn version(&self) -> u8 {
-        pkesk_version_number(self.inner.version())
+    fn version(&self) -> PyPkeskVersion {
+        PyPkeskVersion {
+            inner: self.inner.version(),
+        }
     }
 
+    /// The recipient's public-key algorithm.
     #[getter]
-    fn public_key_algorithm(&self) -> Option<String> {
+    fn algorithm(&self) -> PyResult<PyPublicKeyAlgorithm> {
         self.inner
             .algorithm()
-            .ok()
-            .map(|algorithm| public_key_algorithm_name(algorithm).to_string())
-    }
-
-    /// Return the native rPGP public-key algorithm enum.
-    #[getter]
-    fn algorithm(&self) -> Option<PyPublicKeyAlgorithm> {
-        self.inner
-            .algorithm()
-            .ok()
             .map(|inner| PyPublicKeyAlgorithm { inner })
+            .map_err(to_py_err)
     }
 
+    /// The recipient key ID of a v3 packet; the wildcard key ID marks an anonymous recipient.
     #[getter]
-    fn recipient_key_id(&self) -> Option<String> {
+    fn id(&self) -> PyResult<PyKeyId> {
         self.inner
             .id()
-            .ok()
-            .filter(|key_id| !key_id.is_wildcard())
-            .map(|key_id| key_id.to_string())
+            .map(|inner| PyKeyId { inner: *inner })
+            .map_err(to_py_err)
     }
 
+    /// The recipient fingerprint of a v6 packet; ``None`` marks an anonymous recipient.
     #[getter]
-    fn recipient_fingerprint(&self) -> Option<String> {
+    fn fingerprint(&self) -> PyResult<Option<PyFingerprint>> {
         self.inner
             .fingerprint()
-            .ok()
-            .and_then(|fingerprint| fingerprint.map(|fingerprint| fingerprint.to_string()))
+            .map(|fingerprint| {
+                fingerprint.map(|inner| PyFingerprint {
+                    inner: inner.clone(),
+                })
+            })
+            .map_err(to_py_err)
     }
 
     #[getter]
@@ -100,9 +82,9 @@ impl PublicKeyEncryptedSessionKey {
 
     fn __repr__(&self) -> String {
         format!(
-            "PublicKeyEncryptedSessionKey(version={}, public_key_algorithm={:?})",
-            self.version(),
-            self.public_key_algorithm()
+            "PublicKeyEncryptedSessionKey(version={}, algorithm={:?})",
+            u8::from(self.inner.version()),
+            self.inner.algorithm().ok().map(public_key_algorithm_name)
         )
     }
 }
@@ -111,16 +93,6 @@ impl PublicKeyEncryptedSessionKey {
 #[derive(Clone)]
 pub(crate) struct SymKeyEncryptedSessionKey {
     pub(crate) inner: PgpSymKeyEncryptedSessionKey,
-}
-
-pub(crate) fn skesk_aead_algorithm(packet: &PgpSymKeyEncryptedSessionKey) -> Option<String> {
-    match packet {
-        PgpSymKeyEncryptedSessionKey::V5 { aead, .. }
-        | PgpSymKeyEncryptedSessionKey::V6 { aead, .. } => {
-            Some(normalized_algorithm_name(AeadAlgorithm::from(aead)))
-        }
-        _ => None,
-    }
 }
 
 pub(crate) fn skesk_aead_iv(packet: &PgpSymKeyEncryptedSessionKey) -> Option<Vec<u8>> {
@@ -138,29 +110,21 @@ pub(crate) fn skesk_aead_iv(packet: &PgpSymKeyEncryptedSessionKey) -> Option<Vec
 #[pymethods]
 impl SymKeyEncryptedSessionKey {
     #[getter]
-    fn version(&self) -> u8 {
-        skesk_version_number(self.inner.version())
+    fn version(&self) -> PySkeskVersion {
+        PySkeskVersion {
+            inner: self.inner.version(),
+        }
     }
 
     #[getter]
-    fn symmetric_algorithm(&self) -> Option<String> {
-        self.inner.sym_algorithm().map(normalized_algorithm_name)
-    }
-
-    #[getter]
-    fn symmetric_algorithm_type(&self) -> Option<PySymmetricKeyAlgorithm> {
+    fn sym_algorithm(&self) -> Option<PySymmetricKeyAlgorithm> {
         self.inner
             .sym_algorithm()
             .map(|inner| PySymmetricKeyAlgorithm { inner })
     }
 
     #[getter]
-    fn aead_algorithm(&self) -> Option<String> {
-        skesk_aead_algorithm(&self.inner)
-    }
-
-    #[getter]
-    fn aead_algorithm_type(&self) -> Option<PyAeadAlgorithm> {
+    fn aead_algorithm(&self) -> Option<PyAeadAlgorithm> {
         match &self.inner {
             PgpSymKeyEncryptedSessionKey::V5 { aead, .. }
             | PgpSymKeyEncryptedSessionKey::V6 { aead, .. } => Some(PyAeadAlgorithm {
@@ -171,7 +135,7 @@ impl SymKeyEncryptedSessionKey {
     }
 
     #[getter]
-    fn string_to_key(&self) -> Option<PyStringToKey> {
+    fn s2k(&self) -> Option<PyStringToKey> {
         self.inner.s2k().map(|string_to_key| PyStringToKey {
             inner: string_to_key.clone(),
         })
@@ -200,9 +164,9 @@ impl SymKeyEncryptedSessionKey {
 
     fn __repr__(&self) -> String {
         format!(
-            "SymKeyEncryptedSessionKey(version={}, symmetric_algorithm={:?})",
-            self.version(),
-            self.symmetric_algorithm()
+            "SymKeyEncryptedSessionKey(version={}, sym_algorithm={:?})",
+            u8::from(self.inner.version()),
+            self.inner.sym_algorithm().map(normalized_algorithm_name)
         )
     }
 }
@@ -212,8 +176,8 @@ impl SymKeyEncryptedSessionKey {
 pub(crate) struct EncryptedDataPacket {
     pub(crate) kind: String,
     pub(crate) version: Option<u8>,
-    pub(crate) symmetric_algorithm: Option<String>,
-    pub(crate) aead_algorithm: Option<String>,
+    pub(crate) symmetric_algorithm: Option<SymmetricKeyAlgorithm>,
+    pub(crate) aead_algorithm: Option<AeadAlgorithm>,
     pub(crate) chunk_size: Option<u8>,
     pub(crate) salt: Option<Vec<u8>>,
     pub(crate) iv: Option<Vec<u8>>,
@@ -271,8 +235,8 @@ pub(crate) fn encrypted_data_packet_from_packet(
                 } => Ok(EncryptedDataPacket {
                     kind: "seipd-v2".to_string(),
                     version: Some(2),
-                    symmetric_algorithm: Some(normalized_algorithm_name(sym_alg)),
-                    aead_algorithm: Some(normalized_algorithm_name(aead)),
+                    symmetric_algorithm: Some(*sym_alg),
+                    aead_algorithm: Some(*aead),
                     chunk_size: Some((*chunk_size).into()),
                     salt: Some(salt.to_vec()),
                     iv: None,
@@ -298,10 +262,8 @@ pub(crate) fn encrypted_data_packet_from_packet(
             Ok(EncryptedDataPacket {
                 kind: "gnupg-aead".to_string(),
                 version: Some(body[0]),
-                symmetric_algorithm: Some(normalized_algorithm_name(SymmetricKeyAlgorithm::from(
-                    body[1],
-                ))),
-                aead_algorithm: Some(normalized_algorithm_name(aead)),
+                symmetric_algorithm: Some(SymmetricKeyAlgorithm::from(body[1])),
+                aead_algorithm: Some(aead),
                 chunk_size: Some(body[3]),
                 salt: None,
                 iv: Some(body[4..4 + iv_size].to_vec()),
@@ -413,9 +375,7 @@ pub(crate) fn plain_session_key_from_message_source(
         "seipd-v2" => {
             let expected_algorithm = encrypted_data_packet
                 .symmetric_algorithm
-                .as_deref()
-                .ok_or_else(|| to_py_err("SEIPD v2 packet did not expose a symmetric algorithm"))
-                .and_then(symmetric_algorithm_from_name)?;
+                .ok_or_else(|| to_py_err("SEIPD v2 packet did not expose a symmetric algorithm"))?;
             if let Some(provided_algorithm) = symmetric_algorithm {
                 let provided_algorithm = symmetric_algorithm_from_name(provided_algorithm)?;
                 if provided_algorithm != expected_algorithm {
@@ -450,31 +410,14 @@ impl EncryptedDataPacket {
     }
 
     #[getter]
-    fn symmetric_algorithm(&self) -> Option<String> {
-        self.symmetric_algorithm.clone()
-    }
-
-    #[getter]
-    fn symmetric_algorithm_type(&self) -> PyResult<Option<PySymmetricKeyAlgorithm>> {
+    fn symmetric_algorithm(&self) -> Option<PySymmetricKeyAlgorithm> {
         self.symmetric_algorithm
-            .as_deref()
-            .map(symmetric_algorithm_from_name)
-            .transpose()
-            .map(|value| value.map(|inner| PySymmetricKeyAlgorithm { inner }))
+            .map(|inner| PySymmetricKeyAlgorithm { inner })
     }
 
     #[getter]
-    fn aead_algorithm(&self) -> Option<String> {
-        self.aead_algorithm.clone()
-    }
-
-    #[getter]
-    fn aead_algorithm_type(&self) -> PyResult<Option<PyAeadAlgorithm>> {
-        self.aead_algorithm
-            .as_deref()
-            .map(aead_algorithm_from_name)
-            .transpose()
-            .map(|value| value.map(|inner| PyAeadAlgorithm { inner }))
+    fn aead_algorithm(&self) -> Option<PyAeadAlgorithm> {
+        self.aead_algorithm.map(|inner| PyAeadAlgorithm { inner })
     }
 
     #[getter]

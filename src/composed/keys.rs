@@ -4,12 +4,16 @@ use crate::composed::key_details::{
     signed_public_subkey_from_raw, signed_secret_subkey_from_raw,
 };
 use crate::conversions::*;
-use crate::info::{lossy_user_ids, public_key_algorithm_name};
+use crate::crypto::PyPublicKeyAlgorithm;
+use crate::info::lossy_user_ids;
 use crate::packet::key_packets::{
     PublicKey, SecretKey, public_key_packet_object, secret_key_packet_object,
 };
 use crate::serialization::*;
-use crate::types::{PyPacketHeaderVersion, PyS2kParams, public_params::public_params_object};
+use crate::types::{
+    PyFingerprint, PyKeyId, PyKeyVersion, PyPacketHeaderVersion, PyS2kParams, PyTimestamp,
+    public_params::public_params_object,
+};
 use crate::*;
 use pgp::composed::{
     Encryption as PgpEncryption, EncryptionSeipdV1, EncryptionSeipdV2,
@@ -95,32 +99,42 @@ impl SignedPublicKey {
 
     /// The RFC 9580 fingerprint of the primary key.
     #[getter]
-    fn fingerprint(&self) -> String {
-        self.inner.fingerprint().to_string()
+    fn fingerprint(&self) -> PyFingerprint {
+        PyFingerprint {
+            inner: self.inner.fingerprint(),
+        }
     }
 
     /// The legacy key identifier of the primary key.
     #[getter]
-    fn key_id(&self) -> String {
-        self.inner.legacy_key_id().to_string()
+    fn legacy_key_id(&self) -> PyKeyId {
+        PyKeyId {
+            inner: self.inner.legacy_key_id(),
+        }
     }
 
-    /// The OpenPGP key-packet version number of the primary key.
+    /// The OpenPGP key-packet version of the primary key.
     #[getter]
-    fn version(&self) -> u8 {
-        key_version_number(self.inner.primary_key.version())
+    fn version(&self) -> PyKeyVersion {
+        PyKeyVersion {
+            inner: self.inner.primary_key.version(),
+        }
     }
 
-    /// The primary key packet's creation time as seconds since the Unix epoch.
+    /// The primary key packet's creation time.
     #[getter]
-    fn created_at(&self) -> u32 {
-        self.inner.primary_key.created_at().as_secs()
+    fn created_at(&self) -> PyTimestamp {
+        PyTimestamp {
+            inner: self.inner.primary_key.created_at(),
+        }
     }
 
     /// The primary key packet's public-key algorithm.
     #[getter]
-    fn public_key_algorithm(&self) -> String {
-        public_key_algorithm_name(self.inner.primary_key.algorithm()).to_string()
+    fn algorithm(&self) -> PyPublicKeyAlgorithm {
+        PyPublicKeyAlgorithm {
+            inner: self.inner.primary_key.algorithm(),
+        }
     }
 
     /// Structured algorithm-specific public-key metadata from `KeyDetails.public_params()`.
@@ -190,9 +204,9 @@ impl SignedPublicKey {
 
     fn __repr__(&self) -> String {
         format!(
-            "SignedPublicKey(fingerprint='{}', key_id='{}')",
-            self.fingerprint(),
-            self.key_id()
+            "SignedPublicKey(fingerprint='{}', legacy_key_id='{}')",
+            self.fingerprint().inner,
+            self.legacy_key_id().inner
         )
     }
 }
@@ -274,40 +288,42 @@ impl SignedSecretKey {
 
     /// The RFC 9580 fingerprint of the primary key.
     #[getter]
-    fn fingerprint(&self) -> String {
-        self.inner
-            .primary_key
-            .public_key()
-            .fingerprint()
-            .to_string()
+    fn fingerprint(&self) -> PyFingerprint {
+        PyFingerprint {
+            inner: self.inner.primary_key.public_key().fingerprint(),
+        }
     }
 
     /// The legacy key identifier of the primary key.
     #[getter]
-    fn key_id(&self) -> String {
-        self.inner
-            .primary_key
-            .public_key()
-            .legacy_key_id()
-            .to_string()
+    fn legacy_key_id(&self) -> PyKeyId {
+        PyKeyId {
+            inner: self.inner.primary_key.public_key().legacy_key_id(),
+        }
     }
 
-    /// The OpenPGP key-packet version number of the primary key.
+    /// The OpenPGP key-packet version of the primary key.
     #[getter]
-    fn version(&self) -> u8 {
-        key_version_number(self.inner.primary_key.version())
+    fn version(&self) -> PyKeyVersion {
+        PyKeyVersion {
+            inner: self.inner.primary_key.version(),
+        }
     }
 
-    /// The primary key packet's creation time as seconds since the Unix epoch.
+    /// The primary key packet's creation time.
     #[getter]
-    fn created_at(&self) -> u32 {
-        self.inner.primary_key.created_at().as_secs()
+    fn created_at(&self) -> PyTimestamp {
+        PyTimestamp {
+            inner: self.inner.primary_key.created_at(),
+        }
     }
 
     /// The primary key packet's public-key algorithm.
     #[getter]
-    fn public_key_algorithm(&self) -> String {
-        public_key_algorithm_name(self.inner.primary_key.algorithm()).to_string()
+    fn algorithm(&self) -> PyPublicKeyAlgorithm {
+        PyPublicKeyAlgorithm {
+            inner: self.inner.primary_key.algorithm(),
+        }
     }
 
     /// Structured algorithm-specific public-key metadata from `KeyDetails.public_params()`.
@@ -416,9 +432,9 @@ impl SignedSecretKey {
 
     fn __repr__(&self) -> String {
         format!(
-            "SignedSecretKey(fingerprint='{}', key_id='{}')",
-            self.fingerprint(),
-            self.key_id()
+            "SignedSecretKey(fingerprint='{}', legacy_key_id='{}')",
+            self.fingerprint().inner,
+            self.legacy_key_id().inner
         )
     }
 }

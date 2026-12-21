@@ -1,9 +1,10 @@
 use crate::{
-    conversions::key_version_number,
     crypto::PyPublicKeyAlgorithm,
-    info::public_key_algorithm_name,
     serialization::s2k_params_from_secret_params,
-    types::{PyPacketHeaderVersion, PyS2kParams, public_params::public_params_object},
+    types::{
+        PyFingerprint, PyKeyId, PyKeyVersion, PyPacketHeaderVersion, PyS2kParams, PyTimestamp,
+        public_params::public_params_object,
+    },
 };
 use pgp::{
     packet::{
@@ -11,19 +12,19 @@ use pgp::{
         SecretKey as PgpSecretKey, SecretSubkey as PgpSecretSubkey,
     },
     types::{
-        KeyDetails as PgpKeyDetails, PacketHeaderVersion as PgpPacketHeaderVersion,
-        PublicParams as PgpPublicParams,
+        Fingerprint as PgpFingerprint, KeyDetails as PgpKeyDetails, KeyId as PgpKeyId,
+        KeyVersion as PgpKeyVersion, PacketHeaderVersion as PgpPacketHeaderVersion,
+        PublicParams as PgpPublicParams, Timestamp as PgpTimestamp,
     },
 };
 use pyo3::prelude::*;
 
 #[derive(Clone)]
 struct KeyPacketData {
-    fingerprint: String,
-    key_id: String,
-    version: u8,
-    created_at: u32,
-    public_key_algorithm: String,
+    fingerprint: PgpFingerprint,
+    legacy_key_id: PgpKeyId,
+    version: PgpKeyVersion,
+    created_at: PgpTimestamp,
     algorithm: pgp::crypto::public_key::PublicKeyAlgorithm,
     public_params: PgpPublicParams,
     packet_version: PgpPacketHeaderVersion,
@@ -34,11 +35,10 @@ fn key_packet_data_from_details(
     packet_version: PgpPacketHeaderVersion,
 ) -> KeyPacketData {
     KeyPacketData {
-        fingerprint: key.fingerprint().to_string(),
-        key_id: key.legacy_key_id().to_string(),
-        version: key_version_number(key.version()),
-        created_at: key.created_at().as_secs(),
-        public_key_algorithm: public_key_algorithm_name(key.algorithm()).to_string(),
+        fingerprint: key.fingerprint(),
+        legacy_key_id: key.legacy_key_id(),
+        version: key.version(),
+        created_at: key.created_at(),
         algorithm: key.algorithm(),
         public_params: key.public_params().clone(),
         packet_version,
@@ -80,31 +80,33 @@ macro_rules! key_packet_methods {
         #[pymethods]
         impl $ty {
             #[getter]
-            fn fingerprint(&self) -> String {
-                self.data.fingerprint.clone()
+            fn fingerprint(&self) -> PyFingerprint {
+                PyFingerprint {
+                    inner: self.data.fingerprint.clone(),
+                }
             }
 
             #[getter]
-            fn key_id(&self) -> String {
-                self.data.key_id.clone()
+            fn legacy_key_id(&self) -> PyKeyId {
+                PyKeyId {
+                    inner: self.data.legacy_key_id,
+                }
             }
 
             #[getter]
-            fn version(&self) -> u8 {
-                self.data.version
+            fn version(&self) -> PyKeyVersion {
+                PyKeyVersion {
+                    inner: self.data.version,
+                }
             }
 
             #[getter]
-            fn created_at(&self) -> u32 {
-                self.data.created_at
+            fn created_at(&self) -> PyTimestamp {
+                PyTimestamp {
+                    inner: self.data.created_at,
+                }
             }
 
-            #[getter]
-            fn public_key_algorithm(&self) -> String {
-                self.data.public_key_algorithm.clone()
-            }
-
-            /// Return the native rPGP algorithm enum.
             #[getter]
             fn algorithm(&self) -> PyPublicKeyAlgorithm {
                 PyPublicKeyAlgorithm {
@@ -131,8 +133,8 @@ macro_rules! key_packet_methods {
 
             fn __repr__(&self) -> String {
                 format!(
-                    "{}(fingerprint='{}', key_id='{}')",
-                    $name, self.data.fingerprint, self.data.key_id
+                    "{}(fingerprint='{}', legacy_key_id='{}')",
+                    $name, self.data.fingerprint, self.data.legacy_key_id
                 )
             }
         }
@@ -144,31 +146,33 @@ macro_rules! secret_key_packet_methods {
         #[pymethods]
         impl $ty {
             #[getter]
-            fn fingerprint(&self) -> String {
-                self.data.fingerprint.clone()
+            fn fingerprint(&self) -> PyFingerprint {
+                PyFingerprint {
+                    inner: self.data.fingerprint.clone(),
+                }
             }
 
             #[getter]
-            fn key_id(&self) -> String {
-                self.data.key_id.clone()
+            fn legacy_key_id(&self) -> PyKeyId {
+                PyKeyId {
+                    inner: self.data.legacy_key_id,
+                }
             }
 
             #[getter]
-            fn version(&self) -> u8 {
-                self.data.version
+            fn version(&self) -> PyKeyVersion {
+                PyKeyVersion {
+                    inner: self.data.version,
+                }
             }
 
             #[getter]
-            fn created_at(&self) -> u32 {
-                self.data.created_at
+            fn created_at(&self) -> PyTimestamp {
+                PyTimestamp {
+                    inner: self.data.created_at,
+                }
             }
 
-            #[getter]
-            fn public_key_algorithm(&self) -> String {
-                self.data.public_key_algorithm.clone()
-            }
-
-            /// Return the native rPGP algorithm enum.
             #[getter]
             fn algorithm(&self) -> PyPublicKeyAlgorithm {
                 PyPublicKeyAlgorithm {
@@ -200,8 +204,8 @@ macro_rules! secret_key_packet_methods {
 
             fn __repr__(&self) -> String {
                 format!(
-                    "{}(fingerprint='{}', key_id='{}')",
-                    $name, self.data.fingerprint, self.data.key_id
+                    "{}(fingerprint='{}', legacy_key_id='{}')",
+                    $name, self.data.fingerprint, self.data.legacy_key_id
                 )
             }
         }
@@ -215,13 +219,13 @@ secret_key_packet_methods!(SecretSubkey, "SecretSubkey");
 
 impl PublicSubkey {
     pub(crate) fn fingerprint_value(&self) -> String {
-        self.data.fingerprint.clone()
+        self.data.fingerprint.to_string()
     }
 }
 
 impl SecretSubkey {
     pub(crate) fn fingerprint_value(&self) -> String {
-        self.data.fingerprint.clone()
+        self.data.fingerprint.to_string()
     }
 }
 

@@ -10,7 +10,10 @@ use pgp::{
 };
 use pyo3::{basic::CompareOp, prelude::*};
 
-use crate::{conversions::normalized_algorithm_name, to_py_err};
+use crate::{
+    conversions::{normalized_algorithm_name, py_hash},
+    to_py_err,
+};
 
 /// Hash algorithm backed by rPGP's ``HashAlgorithm``.
 #[pyclass(
@@ -133,6 +136,10 @@ impl PyHashAlgorithm {
 
     fn __repr__(&self) -> String {
         format!("HashAlgorithm('{}')", self.value())
+    }
+
+    fn __hash__(&self) -> u64 {
+        py_hash(self.id())
     }
 
     fn __richcmp__(&self, other: PyRef<'_, Self>, op: CompareOp) -> bool {
@@ -302,6 +309,10 @@ impl PySymmetricKeyAlgorithm {
         format!("SymmetricKeyAlgorithm('{}')", self.value())
     }
 
+    fn __hash__(&self) -> u64 {
+        py_hash(self.id())
+    }
+
     fn __richcmp__(&self, other: PyRef<'_, Self>, op: CompareOp) -> bool {
         match op {
             CompareOp::Eq => self.inner == other.inner,
@@ -403,6 +414,10 @@ impl PyAeadAlgorithm {
         format!("AeadAlgorithm('{}')", self.value())
     }
 
+    fn __hash__(&self) -> u64 {
+        py_hash(self.id())
+    }
+
     fn __richcmp__(&self, other: PyRef<'_, Self>, op: CompareOp) -> bool {
         match op {
             CompareOp::Eq => self.inner == other.inner,
@@ -487,6 +502,10 @@ impl PyChunkSize {
             self.value(),
             self.as_byte_size()
         )
+    }
+
+    fn __hash__(&self) -> u64 {
+        py_hash(self.value())
     }
 
     fn __richcmp__(&self, other: PyRef<'_, Self>, op: CompareOp) -> bool {
@@ -716,6 +735,10 @@ impl PyPublicKeyAlgorithm {
         format!("PublicKeyAlgorithm('{}')", self.value())
     }
 
+    fn __hash__(&self) -> u64 {
+        py_hash(self.id())
+    }
+
     fn __richcmp__(&self, other: PyRef<'_, Self>, op: CompareOp) -> bool {
         match op {
             CompareOp::Eq => self.inner == other.inner,
@@ -877,6 +900,10 @@ impl PyEccCurve {
         format!("ECCCurve('{}')", self.value())
     }
 
+    fn __hash__(&self) -> u64 {
+        py_hash(self.value())
+    }
+
     fn __richcmp__(&self, other: PyRef<'_, Self>, op: CompareOp) -> bool {
         match op {
             CompareOp::Eq => self.inner == other.inner,
@@ -980,6 +1007,10 @@ impl PyCompressionAlgorithm {
 
     fn __repr__(&self) -> String {
         format!("CompressionAlgorithm('{}')", self.value())
+    }
+
+    fn __hash__(&self) -> u64 {
+        py_hash(self.id())
     }
 
     fn __richcmp__(&self, other: PyRef<'_, Self>, op: CompareOp) -> bool {

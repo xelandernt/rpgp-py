@@ -1,4 +1,9 @@
-use crate::{conversions::normalized_algorithm_name, info::*, to_py_err};
+use crate::{
+    conversions::normalized_algorithm_name,
+    crypto::{PyHashAlgorithm, PySymmetricKeyAlgorithm},
+    info::*,
+    to_py_err,
+};
 use pgp::{
     ser::Serialize,
     types::{
@@ -425,7 +430,7 @@ impl EcdhPublicParams {
     }
 
     #[getter]
-    fn hash(slf: PyRef<'_, Self>) -> PyResult<String> {
+    fn hash(slf: PyRef<'_, Self>) -> PyResult<PyHashAlgorithm> {
         let base = public_params_base(slf);
         match &base.inner {
             PgpPublicParams::ECDH(PgpEcdhPublicParams::Curve25519Legacy { hash, .. })
@@ -436,14 +441,14 @@ impl EcdhPublicParams {
             | PgpPublicParams::ECDH(PgpEcdhPublicParams::Brainpool384 { hash, .. })
             | PgpPublicParams::ECDH(PgpEcdhPublicParams::Brainpool512 { hash, .. })
             | PgpPublicParams::ECDH(PgpEcdhPublicParams::Unsupported { hash, .. }) => {
-                Ok(normalized_algorithm_name(hash))
+                Ok(PyHashAlgorithm { inner: *hash })
             }
             _ => Err(unsupported_public_params("ecdh")),
         }
     }
 
     #[getter]
-    fn alg_sym(slf: PyRef<'_, Self>) -> PyResult<String> {
+    fn alg_sym(slf: PyRef<'_, Self>) -> PyResult<PySymmetricKeyAlgorithm> {
         let base = public_params_base(slf);
         match &base.inner {
             PgpPublicParams::ECDH(PgpEcdhPublicParams::Curve25519Legacy { alg_sym, .. })
@@ -454,7 +459,7 @@ impl EcdhPublicParams {
             | PgpPublicParams::ECDH(PgpEcdhPublicParams::Brainpool384 { alg_sym, .. })
             | PgpPublicParams::ECDH(PgpEcdhPublicParams::Brainpool512 { alg_sym, .. })
             | PgpPublicParams::ECDH(PgpEcdhPublicParams::Unsupported { alg_sym, .. }) => {
-                Ok(normalized_algorithm_name(alg_sym))
+                Ok(PySymmetricKeyAlgorithm { inner: *alg_sym })
             }
             _ => Err(unsupported_public_params("ecdh")),
         }

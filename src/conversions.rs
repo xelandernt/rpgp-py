@@ -32,6 +32,14 @@ impl AsRef<str> for NameInput {
     }
 }
 
+pub(crate) fn py_hash(value: impl std::hash::Hash) -> u64 {
+    use std::hash::Hasher;
+
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    value.hash(&mut hasher);
+    hasher.finish()
+}
+
 pub(crate) fn password_from_option(password: Option<&str>) -> Password {
     match password {
         Some(password) if !password.is_empty() => password.into(),
@@ -39,20 +47,11 @@ pub(crate) fn password_from_option(password: Option<&str>) -> Password {
     }
 }
 
-pub(crate) fn key_version_from_number(version: u8) -> PyResult<KeyVersion> {
+pub(crate) fn supported_key_version(version: KeyVersion) -> PyResult<KeyVersion> {
     match version {
-        4 => Ok(KeyVersion::V4),
-        6 => Ok(KeyVersion::V6),
+        KeyVersion::V4 | KeyVersion::V6 => Ok(version),
         _ => Err(to_py_err("unsupported key version; expected 4 or 6")),
     }
-}
-
-pub(crate) fn timestamp_from_seconds(seconds: u32) -> Timestamp {
-    Timestamp::from_secs(seconds)
-}
-
-pub(crate) fn key_version_number(version: KeyVersion) -> u8 {
-    version.into()
 }
 
 pub(crate) fn hash_algorithm_from_name(name: &str) -> PyResult<HashAlgorithm> {
@@ -208,41 +207,6 @@ pub(crate) fn data_mode_name(mode: DataMode) -> String {
 
 pub(crate) fn normalized_algorithm_name(value: impl std::fmt::Debug) -> String {
     format!("{value:?}").to_ascii_lowercase().replace('_', "-")
-}
-
-pub(crate) fn symmetric_algorithm_names(values: &[SymmetricKeyAlgorithm]) -> Vec<String> {
-    values
-        .iter()
-        .map(normalized_algorithm_name)
-        .collect::<Vec<_>>()
-}
-
-pub(crate) fn hash_algorithm_names(values: &[HashAlgorithm]) -> Vec<String> {
-    values
-        .iter()
-        .map(normalized_algorithm_name)
-        .collect::<Vec<_>>()
-}
-
-pub(crate) fn compression_algorithm_names(values: &[CompressionAlgorithm]) -> Vec<String> {
-    values
-        .iter()
-        .map(normalized_algorithm_name)
-        .collect::<Vec<_>>()
-}
-
-pub(crate) fn aead_algorithm_preference_names(
-    values: &[(SymmetricKeyAlgorithm, AeadAlgorithm)],
-) -> Vec<(String, String)> {
-    values
-        .iter()
-        .map(|(symmetric_algorithm, aead_algorithm)| {
-            (
-                normalized_algorithm_name(symmetric_algorithm),
-                normalized_algorithm_name(aead_algorithm),
-            )
-        })
-        .collect::<Vec<_>>()
 }
 
 pub(crate) fn packet_header_version_name(version: PgpPacketHeaderVersion) -> &'static str {

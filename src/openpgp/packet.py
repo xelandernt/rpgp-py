@@ -2,6 +2,7 @@
 
 from ._openpgp import (
     CompressedData,
+    DataMode,
     EncryptedDataPacket,
     Features,
     GnupgAeadData,
@@ -21,6 +22,8 @@ from ._openpgp import (
     SecretKey,
     SecretSubkey,
     Signature,
+    SignatureType,
+    SignatureVersion,
     SymEncryptedData,
     SymEncryptedProtectedData,
     SymKeyEncryptedSessionKey,
@@ -32,6 +35,7 @@ from ._openpgp import (
 
 __all__ = [
     "CompressedData",
+    "DataMode",
     "EncryptedDataPacket",
     "Features",
     "GnupgAeadData",
@@ -51,6 +55,8 @@ __all__ = [
     "SecretKey",
     "SecretSubkey",
     "Signature",
+    "SignatureType",
+    "SignatureVersion",
     "SymEncryptedData",
     "SymEncryptedProtectedData",
     "SymKeyEncryptedSessionKey",

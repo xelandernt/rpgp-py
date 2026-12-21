@@ -871,8 +871,11 @@ impl PyMessageBuilder {
         })
     }
 
-    fn data_mode<'py>(mut slf: PyRefMut<'py, Self>, mode: &str) -> PyResult<PyRefMut<'py, Self>> {
-        slf.config_mut()?.data_mode = message_builder_data_mode_from_name(mode)?;
+    fn data_mode<'py>(
+        mut slf: PyRefMut<'py, Self>,
+        mode: NameInput,
+    ) -> PyResult<PyRefMut<'py, Self>> {
+        slf.config_mut()?.data_mode = message_builder_data_mode_from_name(mode.as_ref())?;
         Ok(slf)
     }
 

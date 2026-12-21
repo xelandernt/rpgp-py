@@ -3,7 +3,7 @@ use crate::{
     conversions::*,
     info::UserAttribute,
     serialization::*,
-    types::{PyPacketHeaderVersion, PyS2kParams},
+    types::{KeyVersionInput, PyPacketHeaderVersion, PyS2kParams, TimestampInput},
     *,
 };
 use pgp::packet::UserAttribute as PgpUserAttribute;
@@ -223,8 +223,11 @@ impl SubkeyParamsBuilder {
         }
     }
 
-    fn version<'py>(mut slf: PyRefMut<'py, Self>, value: u8) -> PyResult<PyRefMut<'py, Self>> {
-        slf.inner.version(key_version_from_number(value)?);
+    fn version<'py>(
+        mut slf: PyRefMut<'py, Self>,
+        value: KeyVersionInput,
+    ) -> PyResult<PyRefMut<'py, Self>> {
+        slf.inner.version(supported_key_version(value.0)?);
         Ok(slf)
     }
 
@@ -254,8 +257,8 @@ impl SubkeyParamsBuilder {
         slf
     }
 
-    fn created_at<'py>(mut slf: PyRefMut<'py, Self>, value: u32) -> PyRefMut<'py, Self> {
-        slf.inner.created_at(timestamp_from_seconds(value));
+    fn created_at<'py>(mut slf: PyRefMut<'py, Self>, value: TimestampInput) -> PyRefMut<'py, Self> {
+        slf.inner.created_at(value.0);
         slf
     }
 
@@ -349,8 +352,11 @@ impl SecretKeyParamsBuilder {
         }
     }
 
-    fn version<'py>(mut slf: PyRefMut<'py, Self>, value: u8) -> PyResult<PyRefMut<'py, Self>> {
-        slf.inner.version(key_version_from_number(value)?);
+    fn version<'py>(
+        mut slf: PyRefMut<'py, Self>,
+        value: KeyVersionInput,
+    ) -> PyResult<PyRefMut<'py, Self>> {
+        slf.inner.version(supported_key_version(value.0)?);
         Ok(slf)
     }
 
@@ -385,8 +391,8 @@ impl SecretKeyParamsBuilder {
         slf
     }
 
-    fn created_at<'py>(mut slf: PyRefMut<'py, Self>, value: u32) -> PyRefMut<'py, Self> {
-        slf.inner.created_at(timestamp_from_seconds(value));
+    fn created_at<'py>(mut slf: PyRefMut<'py, Self>, value: TimestampInput) -> PyRefMut<'py, Self> {
+        slf.inner.created_at(value.0);
         slf
     }
 

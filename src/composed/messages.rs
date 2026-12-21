@@ -2,10 +2,12 @@ use crate::composed::keys::*;
 use crate::conversions::*;
 use crate::info::*;
 use crate::packet::{
+    PyDataMode,
     encrypted::*,
     signatures::{Signature as PacketSignature, signature_packet_from_raw},
 };
 use crate::serialization::*;
+use crate::types::PyTimestamp;
 use crate::*;
 use pgp::{
     packet::{PublicKey as PgpPublicKey, PublicSubkey as PgpPublicSubkey, SubpacketData},
@@ -48,16 +50,16 @@ pub(crate) struct EncryptedMessage;
 #[pyclass(module = "openpgp.packet", skip_from_py_object)]
 #[derive(Clone)]
 pub(crate) struct LiteralDataHeader {
-    mode: String,
+    mode: DataMode,
     file_name: Vec<u8>,
-    created: u32,
+    created: Timestamp,
 }
 
 #[pymethods]
 impl LiteralDataHeader {
     #[getter]
-    fn mode(&self) -> String {
-        self.mode.clone()
+    fn mode(&self) -> PyDataMode {
+        PyDataMode { inner: self.mode }
     }
 
     #[getter]
@@ -66,23 +68,27 @@ impl LiteralDataHeader {
     }
 
     #[getter]
-    fn created(&self) -> u32 {
-        self.created
+    fn created(&self) -> PyTimestamp {
+        PyTimestamp {
+            inner: self.created,
+        }
     }
 
     fn __repr__(&self) -> String {
         format!(
             "LiteralDataHeader(mode='{}', file_name={:?}, created={})",
-            self.mode, self.file_name, self.created
+            data_mode_name(self.mode),
+            self.file_name,
+            self.created.as_secs()
         )
     }
 }
 
 fn literal_data_header_from_raw(header: &pgp::packet::LiteralDataHeader) -> LiteralDataHeader {
     LiteralDataHeader {
-        mode: data_mode_name(header.mode()).to_string(),
+        mode: header.mode(),
         file_name: header.file_name().to_vec(),
-        created: header.created().as_secs(),
+        created: header.created(),
     }
 }
 
@@ -350,7 +356,7 @@ pub(crate) fn decrypted_message_from_parsed(
     let literal_mode = message
         .literal_data_header()
         .map_err(to_py_err)?
-        .map(|header| data_mode_name(header.mode()));
+        .map(|header| header.mode());
     let literal_filename = message
         .literal_data_header()
         .map_err(to_py_err)?
@@ -494,8 +500,8 @@ impl Message {
     }
 
     /// Return the literal data mode after automatic decompression, if a literal layer exists.
-    fn literal_mode(&self) -> PyResult<Option<String>> {
-        literal_mode_from_source(&self.source)
+    fn literal_mode(&self) -> PyResult<Option<PyDataMode>> {
+        Ok(literal_mode_from_source(&self.source)?.map(|inner| PyDataMode { inner }))
     }
 
     /// Return the literal file name octets after automatic decompression, if available.
@@ -728,7 +734,7 @@ pub(crate) struct DecryptedMessage {
     pub(crate) is_compressed: bool,
     pub(crate) is_literal: bool,
     pub(crate) payload: Vec<u8>,
-    pub(crate) literal_mode: Option<String>,
+    pub(crate) literal_mode: Option<DataMode>,
     pub(crate) literal_filename: Option<Vec<u8>>,
     pub(crate) signatures: Vec<DecryptedSignature>,
 }
@@ -812,8 +818,8 @@ impl DecryptedMessage {
     }
 
     /// The literal data mode after automatic decompression, if a literal layer exists.
-    fn literal_mode(&self) -> Option<String> {
-        self.literal_mode.clone()
+    fn literal_mode(&self) -> Option<PyDataMode> {
+        self.literal_mode.map(|inner| PyDataMode { inner })
     }
 
     /// The literal file name octets after automatic decompression, if available.

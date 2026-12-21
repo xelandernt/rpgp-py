@@ -1,10 +1,12 @@
 use crate::{
-    conversions::*,
-    crypto::PyHashAlgorithm,
+    crypto::{PyAeadAlgorithm, PyCompressionAlgorithm, PyHashAlgorithm, PySymmetricKeyAlgorithm},
     info::*,
-    packet::key_packets::{PublicKey, PublicSubkey},
+    packet::{
+        PySignatureType, PySignatureVersion,
+        key_packets::{PublicKey, PublicSubkey},
+    },
     to_py_err,
-    types::PyExpirationDuration,
+    types::{PyExpirationDuration, PyFingerprint, PyKeyId, PyTimestamp},
 };
 use pgp::{packet::Signature as PgpSignature, ser::Serialize};
 use pyo3::prelude::*;
@@ -60,22 +62,17 @@ impl Signature {
             .map_err(to_py_err)
     }
 
-    fn version(&self) -> u8 {
-        signature_version_number(self.inner.version())
+    fn version(&self) -> PySignatureVersion {
+        PySignatureVersion {
+            inner: self.inner.version(),
+        }
     }
 
-    fn typ(&self) -> Option<String> {
-        self.inner
-            .typ()
-            .map(|typ| signature_type_name(typ).to_string())
+    fn typ(&self) -> Option<PySignatureType> {
+        self.inner.typ().map(|inner| PySignatureType { inner })
     }
 
-    fn hash_alg(&self) -> Option<String> {
-        self.inner.hash_alg().map(normalized_algorithm_name)
-    }
-
-    /// Return the native rPGP hash algorithm enum.
-    fn hash_algorithm(&self) -> Option<PyHashAlgorithm> {
+    fn hash_alg(&self) -> Option<PyHashAlgorithm> {
         self.inner.hash_alg().map(|inner| PyHashAlgorithm { inner })
     }
 
@@ -99,40 +96,63 @@ impl Signature {
             .map(|inner| PyExpirationDuration { inner })
     }
 
-    fn created(&self) -> Option<u32> {
-        self.inner.created().map(|timestamp| timestamp.as_secs())
+    fn created(&self) -> Option<PyTimestamp> {
+        self.inner.created().map(|inner| PyTimestamp { inner })
     }
 
-    fn issuer_key_id(&self) -> Vec<String> {
+    fn issuer_key_id(&self) -> Vec<PyKeyId> {
         self.inner
             .issuer_key_id()
-            .iter()
-            .map(ToString::to_string)
+            .into_iter()
+            .map(|inner| PyKeyId { inner: *inner })
             .collect()
     }
 
-    fn issuer_fingerprint(&self) -> Vec<String> {
+    fn issuer_fingerprint(&self) -> Vec<PyFingerprint> {
         self.inner
             .issuer_fingerprint()
-            .iter()
-            .map(ToString::to_string)
+            .into_iter()
+            .map(|inner| PyFingerprint {
+                inner: inner.clone(),
+            })
             .collect()
     }
 
-    fn preferred_symmetric_algs(&self) -> Vec<String> {
-        symmetric_algorithm_names(self.inner.preferred_symmetric_algs())
+    fn preferred_symmetric_algs(&self) -> Vec<PySymmetricKeyAlgorithm> {
+        self.inner
+            .preferred_symmetric_algs()
+            .iter()
+            .map(|inner| PySymmetricKeyAlgorithm { inner: *inner })
+            .collect()
     }
 
-    fn preferred_aead_algs(&self) -> Vec<(String, String)> {
-        aead_algorithm_preference_names(self.inner.preferred_aead_algs())
+    fn preferred_aead_algs(&self) -> Vec<(PySymmetricKeyAlgorithm, PyAeadAlgorithm)> {
+        self.inner
+            .preferred_aead_algs()
+            .iter()
+            .map(|(symmetric, aead)| {
+                (
+                    PySymmetricKeyAlgorithm { inner: *symmetric },
+                    PyAeadAlgorithm { inner: *aead },
+                )
+            })
+            .collect()
     }
 
-    fn preferred_hash_algs(&self) -> Vec<String> {
-        hash_algorithm_names(self.inner.preferred_hash_algs())
+    fn preferred_hash_algs(&self) -> Vec<PyHashAlgorithm> {
+        self.inner
+            .preferred_hash_algs()
+            .iter()
+            .map(|inner| PyHashAlgorithm { inner: *inner })
+            .collect()
     }
 
-    fn preferred_compression_algs(&self) -> Vec<String> {
-        compression_algorithm_names(self.inner.preferred_compression_algs())
+    fn preferred_compression_algs(&self) -> Vec<PyCompressionAlgorithm> {
+        self.inner
+            .preferred_compression_algs()
+            .iter()
+            .map(|inner| PyCompressionAlgorithm { inner: *inner })
+            .collect()
     }
 
     fn key_flags(&self) -> KeyFlags {
@@ -167,10 +187,8 @@ impl Signature {
             .map(revocation_key_from_revocation_key)
     }
 
-    fn signers_userid(&self) -> Option<String> {
-        self.inner
-            .signers_userid()
-            .map(|user_id| String::from_utf8_lossy(user_id.as_ref()).into_owned())
+    fn signers_userid(&self) -> Option<Vec<u8>> {
+        self.inner.signers_userid().map(|user_id| user_id.to_vec())
     }
 
     fn policy_uri(&self) -> Option<String> {
@@ -190,11 +208,17 @@ impl Signature {
     }
 
     fn __repr__(&self) -> String {
-        format!(
-            "Signature(version={}, type={:?})",
-            self.version(),
-            self.typ()
-        )
+        match self.inner.typ() {
+            Some(typ) => format!(
+                "Signature(version={}, type='{}')",
+                signature_version_number(self.inner.version()),
+                signature_type_name(typ)
+            ),
+            None => format!(
+                "Signature(version={}, type=None)",
+                signature_version_number(self.inner.version())
+            ),
+        }
     }
 }
 
