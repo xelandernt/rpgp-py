@@ -11,7 +11,7 @@ pub(crate) fn exact_or_random_array<const N: usize>(
             .map_err(|_| to_py_err(format!("{field_name} must be exactly {N} bytes"))),
         None => {
             let mut generated = [0u8; N];
-            rand::thread_rng().fill(&mut generated[..]);
+            rand::rng().fill(&mut generated[..]);
             Ok(generated)
         }
     }
@@ -29,7 +29,7 @@ pub(crate) fn exact_or_random_vec(
         ))),
         None => {
             let mut generated = vec![0u8; expected_len];
-            rand::thread_rng().fill(generated.as_mut_slice());
+            rand::rng().fill(generated.as_mut_slice());
             Ok(generated)
         }
     }

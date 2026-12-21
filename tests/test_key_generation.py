@@ -1,6 +1,7 @@
+import operator
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any, Final, Literal, NamedTuple
+from typing import Any, Final, Literal, NamedTuple, cast
 
 import pytest
 
@@ -15,14 +16,19 @@ from openpgp.composed import (
     SubkeyParamsBuilder,
 )
 from openpgp.crypto.aead import AeadAlgorithm
+from openpgp.crypto.ecc_curve import ECCCurve
 from openpgp.crypto.hash import HashAlgorithm
 from openpgp.crypto.public_key import PublicKeyAlgorithm
 from openpgp.crypto.sym import SymmetricKeyAlgorithm
+from openpgp.errors import Error
 from openpgp.packet import Signature, SignatureType
 from openpgp.packet import UserAttribute
 from openpgp.types import (
     CompressionAlgorithm,
+    EcdhKdfType,
     EcdhPublicParams,
+    EcdhPublicParamsCurve,
+    EcdsaPublicParams,
     KeyVersion,
     MlDsa65Ed25519PublicParams,
     MlDsa87Ed448PublicParams,
@@ -1845,3 +1851,143 @@ def test_builders_reject_unsupported_key_versions(version: Any) -> None:
         SecretKeyParamsBuilder().version(version)
     with pytest.raises(ValueError, match="unsupported key version"):
         SubkeyParamsBuilder().version(version)
+
+
+def _generate_ecc_key(curve: Any, version: KeyVersionNumber) -> SignedSecretKey:
+    return (
+        SecretKeyParamsBuilder()
+        .version(version)
+        .key_type(KeyType.ecdsa(curve))
+        .can_certify(True)
+        .can_sign(True)
+        .primary_user_id("ecc")
+        .subkey(
+            SubkeyParamsBuilder()
+            .version(version)
+            .key_type(KeyType.ecdh(curve))
+            .can_encrypt(EncryptionCaps.all())
+            .build()
+        )
+        .build()
+        .generate()
+    )
+
+
+@pytest.mark.parametrize("version", [4, 6])
+@pytest.mark.parametrize(
+    ("curve", "hash_algorithm", "field_size"),
+    [
+        (ECCCurve.BrainpoolP256r1, HashAlgorithm.Sha256, 32),
+        (ECCCurve.BrainpoolP384r1, HashAlgorithm.Sha384, 48),
+    ],
+)
+def test_brainpool_keys_generate_sign_and_encrypt(
+    curve: ECCCurve,
+    hash_algorithm: HashAlgorithm,
+    field_size: int,
+    version: KeyVersionNumber,
+) -> None:
+    secret_key = _generate_ecc_key(curve, version)
+    public_key = secret_key.to_public_key()
+    secret_key.verify_bindings()
+    public_key.verify_bindings()
+
+    signing_params = public_key.public_params
+    assert isinstance(signing_params, EcdsaPublicParams)
+    assert signing_params.curve == curve.value
+    assert signing_params.is_supported is True
+    assert signing_params.field_size() == field_size
+    assert signing_params.opaque is None
+    assert signing_params.key is not None
+    assert len(signing_params.key) == 1 + 2 * field_size
+
+    encryption_params = public_key.public_subkeys[0].key.public_params
+    assert isinstance(encryption_params, EcdhPublicParams)
+    assert encryption_params.is_supported is True
+    assert encryption_params.curve_params.curve() == curve
+    assert encryption_params.curve_params.opaque is None
+    assert encryption_params.p is not None
+    assert len(encryption_params.p) == 1 + 2 * field_size
+    assert encryption_params.ecdh_kdf_type == EcdhKdfType.Native
+
+    signed = _sign_message(b"payload", secret_key, hash_algorithm=hash_algorithm)
+    message, _ = Message.from_armor(signed)
+    message.verify(public_key)
+
+    encrypted = (
+        MessageBuilder.from_bytes("", b"secret")
+        .seipd_v1("aes256")
+        .encrypt_to_key(public_key.public_subkeys[0])
+        .to_vec()
+    )
+    assert Message.from_bytes(encrypted).decrypt("", secret_key).as_data_vec() == (
+        b"secret"
+    )
+
+    reparsed, _ = SignedSecretKey.from_armor(secret_key.to_armored())
+    reparsed_params = reparsed.to_public_key().public_subkeys[0].key.public_params
+    assert isinstance(reparsed_params, EcdhPublicParams)
+    assert reparsed_params.curve_params == encryption_params.curve_params
+
+
+def test_brainpool_p512_is_not_supported_for_key_generation() -> None:
+    with pytest.raises(Error, match="brainpoolP512r1 is not supported"):
+        _generate_ecc_key("brainpoolp512r1", 4)
+
+
+@pytest.mark.parametrize(
+    ("curve", "field_size"),
+    [("p256", 32), ("p384", 48), ("p521", 66)],
+)
+def test_ecdsa_public_params_report_the_field_size(curve: str, field_size: int) -> None:
+    public_params = _generate_ecc_key(curve, 4).to_public_key().public_params
+
+    assert isinstance(public_params, EcdsaPublicParams)
+    assert public_params.field_size() == field_size
+    assert public_params.field_size() == public_params.secret_key_length
+
+
+def test_ecdh_public_params_expose_curve_params_and_kdf_type() -> None:
+    secret_key = (
+        build_modern_signing_key(4)
+        .subkey(
+            SubkeyParamsBuilder()
+            .version(4)
+            .key_type(KeyType.ecdh("curve25519"))
+            .can_encrypt(EncryptionCaps.all())
+            .build()
+        )
+        .build()
+        .generate()
+    )
+    params = secret_key.to_public_key().public_subkeys[0].key.public_params
+    assert isinstance(params, EcdhPublicParams)
+
+    curve_params = params.curve_params
+    assert isinstance(curve_params, EcdhPublicParamsCurve)
+    assert curve_params.curve() == ECCCurve.Curve25519Legacy
+    assert curve_params.p == params.p
+    assert curve_params.p is not None
+    assert len(curve_params.p) == 32
+    assert curve_params.opaque is None
+    assert params.opaque is None
+    assert curve_params.write_len() > len(curve_params.p)
+    assert curve_params == params.curve_params
+    assert len({curve_params, params.curve_params}) == 1
+    assert repr(curve_params) == "EcdhPublicParamsCurve(curve='curve25519')"
+
+    other = _generate_ecc_key("p256", 4).to_public_key().public_subkeys[0]
+    other_params = other.key.public_params
+    assert isinstance(other_params, EcdhPublicParams)
+    assert other_params.curve_params != curve_params
+
+    kdf_type = params.ecdh_kdf_type
+    assert kdf_type == EcdhKdfType.Native
+    assert kdf_type.value == str(kdf_type) == "native"
+    assert int(kdf_type) == kdf_type.id == 1
+    assert repr(kdf_type) == "EcdhKdfType('native')"
+    assert len({kdf_type, EcdhKdfType.Native}) == 1
+    assert kdf_type != "native"
+    with pytest.raises(TypeError):
+        operator.lt(cast(Any, kdf_type), cast(Any, EcdhKdfType.Native))
+    assert params.kdf_type == other_params.kdf_type == "native"

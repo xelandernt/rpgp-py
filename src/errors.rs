@@ -17,7 +17,9 @@ fn pgp_error_code(error: &pgp::errors::Error) -> &'static str {
         PgpError::Unimplemented { .. } => "UNIMPLEMENTED",
         PgpError::Unsupported { .. } => "UNSUPPORTED",
         PgpError::Message { .. } => "MESSAGE",
-        PgpError::PacketParsing { .. } | PgpError::PacketIncomplete { .. } => "PARSING",
+        PgpError::PacketParsing { .. }
+        | PgpError::PacketIncomplete { .. }
+        | PgpError::InvalidPublicSubkey { .. } => "PARSING",
         PgpError::RSAError { .. }
         | PgpError::EllipticCurve { .. }
         | PgpError::InvalidKeyLength
@@ -85,6 +87,12 @@ mod tests {
         assert_eq!(
             pgp_error_code(&pgp::errors::Error::TooManyPackets),
             "INVALID_INPUT"
+        );
+        assert_eq!(
+            pgp_error_code(&pgp::errors::Error::InvalidPublicSubkey {
+                source: Box::new(pgp::errors::Error::InvalidChecksum),
+            }),
+            "PARSING"
         );
     }
 }

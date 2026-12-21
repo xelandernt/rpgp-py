@@ -312,7 +312,7 @@ impl SecretKeyParams {
             .map_err(|_| to_py_err("key parameter state is unavailable"))?
             .take()
             .ok_or_else(|| to_py_err("key parameters have already been consumed"))?;
-        let inner = params.generate(rand::thread_rng()).map_err(to_py_err)?;
+        let inner = params.generate(&mut rand::rng()).map_err(to_py_err)?;
         let inner = apply_generated_key_packet_versions(inner, &self.packet_versions)?;
         Ok(SignedSecretKey { inner })
     }

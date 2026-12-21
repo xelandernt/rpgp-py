@@ -36,8 +36,7 @@ use pgp::{
     },
     ser::Serialize,
     types::{
-        CompressionAlgorithm as PgpCompressionAlgorithm, EcdhPublicParams as PgpEcdhPublicParams,
-        EcdsaPublicParams as PgpEcdsaPublicParams,
+        CompressionAlgorithm as PgpCompressionAlgorithm, EcdsaPublicParams as PgpEcdsaPublicParams,
         EddsaLegacyPublicParams as PgpEddsaLegacyPublicParams, KeyDetails, KeyId as PgpKeyId,
         KeyVersion as PgpKeyVersion, PacketHeaderVersion as PgpPacketHeaderVersion,
         PacketLength as PgpPacketLength, Password, PublicParams as PgpPublicParams,
@@ -51,7 +50,7 @@ use pyo3::{
     prelude::*,
     types::{PyModule, PyModuleMethods},
 };
-use rand::Rng;
+use rand::RngExt;
 
 type Headers = BTreeMap<String, Vec<String>>;
 
@@ -120,6 +119,8 @@ pub(crate) fn _openpgp(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<types::PacketLength>()?;
     module.add_class::<types::Tag>()?;
     module.add_class::<types::RevocationKeyClass>()?;
+    module.add_class::<types::EcdhKdfType>()?;
+    module.add_class::<types::EcdhPublicParamsCurve>()?;
     module.add_class::<composed::SubkeyParams>()?;
     module.add_class::<composed::SubkeyParamsBuilder>()?;
     module.add_class::<composed::SecretKeyParams>()?;
