@@ -42,12 +42,8 @@ impl PyPacketHeaderVersion {
         packet_header_version_name(self.inner)
     }
 
-    fn __richcmp__(&self, other: PyRef<'_, Self>, op: CompareOp) -> bool {
-        match op {
-            CompareOp::Eq => self.inner == other.inner,
-            CompareOp::Ne => self.inner != other.inner,
-            _ => false,
-        }
+    fn __richcmp__(&self, other: PyRef<'_, Self>, op: CompareOp, py: Python<'_>) -> Py<PyAny> {
+        eq_richcmp(py, self.inner == other.inner, op)
     }
 
     fn __str__(&self) -> &'static str {

@@ -860,8 +860,11 @@ impl RevocationKey {
 
     fn __repr__(&self) -> String {
         format!(
-            "RevocationKey(class_={:?}, algorithm='{}', fingerprint_len={})",
-            self.class,
+            "RevocationKey(class_='{}', algorithm='{}', fingerprint_len={})",
+            match self.class {
+                PgpRevocationKeyClass::Default => "default",
+                PgpRevocationKeyClass::Sensitive => "sensitive",
+            },
             public_key_algorithm_name(self.algorithm),
             self.fingerprint.len()
         )

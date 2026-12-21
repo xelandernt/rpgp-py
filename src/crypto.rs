@@ -8,10 +8,10 @@ use pgp::{
     },
     types::CompressionAlgorithm as PgpCompressionAlgorithm,
 };
-use pyo3::{basic::CompareOp, prelude::*};
+use pyo3::{basic::CompareOp, prelude::*, types::PyAny};
 
 use crate::{
-    conversions::{normalized_algorithm_name, py_hash},
+    conversions::{eq_richcmp, normalized_algorithm_name, py_hash},
     to_py_err,
 };
 
@@ -142,12 +142,8 @@ impl PyHashAlgorithm {
         py_hash(self.id())
     }
 
-    fn __richcmp__(&self, other: PyRef<'_, Self>, op: CompareOp) -> bool {
-        match op {
-            CompareOp::Eq => self.inner == other.inner,
-            CompareOp::Ne => self.inner != other.inner,
-            _ => false,
-        }
+    fn __richcmp__(&self, other: PyRef<'_, Self>, op: CompareOp, py: Python<'_>) -> Py<PyAny> {
+        eq_richcmp(py, self.inner == other.inner, op)
     }
 }
 
@@ -313,12 +309,8 @@ impl PySymmetricKeyAlgorithm {
         py_hash(self.id())
     }
 
-    fn __richcmp__(&self, other: PyRef<'_, Self>, op: CompareOp) -> bool {
-        match op {
-            CompareOp::Eq => self.inner == other.inner,
-            CompareOp::Ne => self.inner != other.inner,
-            _ => false,
-        }
+    fn __richcmp__(&self, other: PyRef<'_, Self>, op: CompareOp, py: Python<'_>) -> Py<PyAny> {
+        eq_richcmp(py, self.inner == other.inner, op)
     }
 }
 
@@ -418,12 +410,8 @@ impl PyAeadAlgorithm {
         py_hash(self.id())
     }
 
-    fn __richcmp__(&self, other: PyRef<'_, Self>, op: CompareOp) -> bool {
-        match op {
-            CompareOp::Eq => self.inner == other.inner,
-            CompareOp::Ne => self.inner != other.inner,
-            _ => false,
-        }
+    fn __richcmp__(&self, other: PyRef<'_, Self>, op: CompareOp, py: Python<'_>) -> Py<PyAny> {
+        eq_richcmp(py, self.inner == other.inner, op)
     }
 }
 
@@ -739,12 +727,8 @@ impl PyPublicKeyAlgorithm {
         py_hash(self.id())
     }
 
-    fn __richcmp__(&self, other: PyRef<'_, Self>, op: CompareOp) -> bool {
-        match op {
-            CompareOp::Eq => self.inner == other.inner,
-            CompareOp::Ne => self.inner != other.inner,
-            _ => false,
-        }
+    fn __richcmp__(&self, other: PyRef<'_, Self>, op: CompareOp, py: Python<'_>) -> Py<PyAny> {
+        eq_richcmp(py, self.inner == other.inner, op)
     }
 }
 
@@ -904,12 +888,8 @@ impl PyEccCurve {
         py_hash(self.value())
     }
 
-    fn __richcmp__(&self, other: PyRef<'_, Self>, op: CompareOp) -> bool {
-        match op {
-            CompareOp::Eq => self.inner == other.inner,
-            CompareOp::Ne => self.inner != other.inner,
-            _ => false,
-        }
+    fn __richcmp__(&self, other: PyRef<'_, Self>, op: CompareOp, py: Python<'_>) -> Py<PyAny> {
+        eq_richcmp(py, self.inner == other.inner, op)
     }
 }
 
@@ -1013,11 +993,7 @@ impl PyCompressionAlgorithm {
         py_hash(self.id())
     }
 
-    fn __richcmp__(&self, other: PyRef<'_, Self>, op: CompareOp) -> bool {
-        match op {
-            CompareOp::Eq => self.inner == other.inner,
-            CompareOp::Ne => self.inner != other.inner,
-            _ => false,
-        }
+    fn __richcmp__(&self, other: PyRef<'_, Self>, op: CompareOp, py: Python<'_>) -> Py<PyAny> {
+        eq_richcmp(py, self.inner == other.inner, op)
     }
 }

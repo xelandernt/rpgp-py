@@ -380,49 +380,55 @@ multi-recipient, password-encryption, and session-key helpers.
 0.22 replaces flattened strings and integers with rPGP's typed values, and
 renames a few getters to the upstream spelling. Old names are removed.
 
-| Before                                                                  | 0.22                                                                   |
-|-------------------------------------------------------------------------|------------------------------------------------------------------------|
-| `types.Duration`                                                        | `types.ExpirationDuration` (`from_secs`, `from_days`, `no_expiration`) |
-| `Signature.key_expiration_time()` → `int`                               | → `ExpirationDuration`; use `.as_secs()`                               |
-| `AeadAlgorithm.nonce_size()` / `iv_size()` → `int`                      | → `Optional[int]`                                                      |
-| `key.fingerprint` → hex `str`                                           | → `Fingerprint`; use `str(key.fingerprint)`                            |
-| `key.key_id` → hex `str`                                                | `key.legacy_key_id` → `KeyId`                                          |
-| `key.version` → `int`                                                   | → `KeyVersion`; use `int(key.version)`                                 |
-| `key.created_at` → `int`                                                | → `Timestamp`; use `.as_secs()`                                        |
-| `key.public_key_algorithm` → `str`                                      | `key.algorithm` → `PublicKeyAlgorithm`; use `.value` for the name      |
-| `Signature.version()` → `int`                                           | → `SignatureVersion`                                                   |
-| `Signature.typ()` → `str`                                               | → `SignatureType`                                                      |
-| `Signature.hash_alg()` → `str`, `hash_algorithm()`                      | `hash_alg()` → `HashAlgorithm`                                         |
-| `Signature.created()` → `int`                                           | → `Timestamp`                                                          |
-| `Signature.issuer_key_id()` / `issuer_fingerprint()` → `list[str]`      | → `list[KeyId]` / `list[Fingerprint]`                                  |
-| `Signature.preferred_*_algs()` → names                                  | → algorithm objects                                                    |
-| `Signature.signers_userid()` → `str`                                    | → `bytes`                                                              |
-| `SignedUser.id` → `str`, `SignedUser.user_id`                           | `SignedUser.id` → `UserId`; use `.as_str()`                            |
-| `RevocationKey.class_id`, `class_name`, `public_key_algorithm`          | `class_` → `RevocationKeyClass`, `algorithm` → `PublicKeyAlgorithm`    |
-| `PacketHeader.version` → `str`, `tag` → `int`, `tag_type`               | `version` → `PacketHeaderVersion`, `tag` → `Tag`                       |
-| `PacketHeader.length_kind`, `length`                                    | `packet_length` → `PacketLength`                                       |
-| `CompressedData.compression_algorithm` → `str`, `algorithm`             | `compression_algorithm` → `CompressionAlgorithm`                       |
-| `OnePassSignature.hash_algorithm_type`, `public_key_algorithm_type`     | `hash_algorithm`, `public_key_algorithm` return the typed value        |
-| `OnePassSignature.typ` → `str`                                          | → `SignatureType`                                                      |
-| PKESK `version` → `int`                                                 | → `PkeskVersion`                                                       |
-| PKESK `public_key_algorithm`, `algorithm` → optional                    | `algorithm` → `PublicKeyAlgorithm`; raises when the packet has none    |
-| PKESK `recipient_key_id`                                                | `id` → `KeyId`; raises for v6 packets                                  |
-| PKESK `recipient_fingerprint`                                           | `fingerprint` → `Optional[Fingerprint]`; raises for v3 packets         |
-| SKESK `version` → `int`                                                 | → `SkeskVersion`                                                       |
-| SKESK `symmetric_algorithm`, `symmetric_algorithm_type`                 | `sym_algorithm` → `SymmetricKeyAlgorithm`                              |
-| SKESK `aead_algorithm` → `str`, `aead_algorithm_type`                   | `aead_algorithm` → `AeadAlgorithm`                                     |
-| SKESK `string_to_key`                                                   | `s2k`                                                                  |
-| `EncryptedDataPacket.*_algorithm` → `str`, `*_algorithm_type`           | `symmetric_algorithm`, `aead_algorithm` return the typed value         |
-| `StringToKey.hash_algorithm`, `hash_algorithm_type`                     | `hash_alg` → `HashAlgorithm`                                           |
-| `S2kParams.symmetric_algorithm`, `symmetric_algorithm_type`             | `sym_alg` → `SymmetricKeyAlgorithm`                                    |
-| `S2kParams.aead_algorithm`, `aead_algorithm_type`                       | `aead_mode` → `AeadAlgorithm`                                          |
-| `S2kParams.string_to_key`                                               | `s2k`                                                                  |
-| `StringToKey.iterated(hash_algorithm=...)`                              | `StringToKey.iterated(hash_alg=...)`                                   |
-| `S2kParams.cfb(symmetric_algorithm=, string_to_key=)`                   | `S2kParams.cfb(sym_alg=, s2k=)`                                        |
-| `S2kParams.aead(symmetric_algorithm=, aead_algorithm=, string_to_key=)` | `S2kParams.aead(sym_alg=, aead_mode=, s2k=)`                           |
-| `EcdhPublicParams.hash` / `alg_sym` → `str`                             | → `HashAlgorithm` / `SymmetricKeyAlgorithm`                            |
-| `LiteralDataHeader.mode` → `str`, `created` → `int`                     | → `DataMode`, `Timestamp`                                              |
-| `Message.literal_mode()` → `str`                                        | → `DataMode`                                                           |
+Comparisons against the old plain values no longer match and do not raise:
+`signature.hash_alg() == "sha256"` and `key.fingerprint == "<hex>"` are now
+simply `False`. Compare with the typed value, or convert first with `.value`,
+`str()` or `int()`.
+
+| Before                                                                    | 0.22                                                                    |
+|---------------------------------------------------------------------------|-------------------------------------------------------------------------|
+| `types.Duration`                                                          | `types.ExpirationDuration` (`from_secs`, `from_days`, `no_expiration`)  |
+| `Signature.key_expiration_time()` / `signature_expiration_time()` → `int` | → `ExpirationDuration`; use `.as_secs()`                                |
+| `AeadAlgorithm.nonce_size()` / `iv_size()` → `int`                        | → `Optional[int]`                                                       |
+| `key.fingerprint` → hex `str`                                             | → `Fingerprint`; use `str(key.fingerprint)`                             |
+| `key.key_id` → hex `str`                                                  | `key.legacy_key_id` → `KeyId`                                           |
+| `key.version` → `int`                                                     | → `KeyVersion`; use `int(key.version)`                                  |
+| `key.created_at` → `int`                                                  | → `Timestamp`; use `.as_secs()`                                         |
+| `key.public_key_algorithm` → `str`                                        | `key.algorithm` → `PublicKeyAlgorithm`; use `.value` for the name       |
+| `Signature.version()` → `int`                                             | → `SignatureVersion`                                                    |
+| `Signature.typ()` → `str`                                                 | → `SignatureType`                                                       |
+| `Signature.hash_alg()` → `str`, `hash_algorithm()`                        | `hash_alg()` → `HashAlgorithm`                                          |
+| `Signature.created()` → `int`                                             | → `Timestamp`                                                           |
+| `Signature.issuer_key_id()` / `issuer_fingerprint()` → `list[str]`        | → `list[KeyId]` / `list[Fingerprint]`                                   |
+| `Signature.preferred_*_algs()` → names                                    | → algorithm objects                                                     |
+| `Signature.signers_userid()` → `str`                                      | → `bytes`                                                               |
+| `SignedUser.id` → `str`, `SignedUser.user_id`                             | `SignedUser.id` → `UserId`; use `.as_str()`                             |
+| `SignedUserAttribute.user_attribute`                                      | `SignedUserAttribute.attr`                                              |
+| `RevocationKey.class_id`, `class_name`, `public_key_algorithm`            | `class_` → `RevocationKeyClass`, `algorithm` → `PublicKeyAlgorithm`     |
+| `PacketHeader.version` → `str`, `tag` → `int`, `tag_type`                 | `version` → `PacketHeaderVersion`, `tag` → `Tag`                        |
+| `PacketHeader.length_kind`, `length`                                      | `packet_length` → `PacketLength`                                        |
+| `CompressedData.compression_algorithm` → `str`, `algorithm`               | `compression_algorithm` → `CompressionAlgorithm`                        |
+| `OnePassSignature.hash_algorithm_type`, `public_key_algorithm_type`       | `hash_algorithm`, `public_key_algorithm` return the typed value         |
+| `OnePassSignature.typ` → `str`                                            | → `SignatureType`                                                       |
+| PKESK `version` → `int`                                                   | → `PkeskVersion`                                                        |
+| PKESK `public_key_algorithm`, `algorithm` → optional                      | `algorithm` → `PublicKeyAlgorithm`; raises when the packet has none     |
+| PKESK `recipient_key_id`                                                  | `id` → `KeyId` (`KeyId.WILDCARD` when anonymous); raises for v6 packets |
+| PKESK `recipient_fingerprint`                                             | `fingerprint` → `Optional[Fingerprint]`; raises for v3 packets          |
+| SKESK `version` → `int`                                                   | → `SkeskVersion`                                                        |
+| SKESK `symmetric_algorithm`, `symmetric_algorithm_type`                   | `sym_algorithm` → `SymmetricKeyAlgorithm`                               |
+| SKESK `aead_algorithm` → `str`, `aead_algorithm_type`                     | `aead_algorithm` → `AeadAlgorithm`                                      |
+| SKESK `string_to_key`                                                     | `s2k`                                                                   |
+| `EncryptedDataPacket.*_algorithm` → `str`, `*_algorithm_type`             | `symmetric_algorithm`, `aead_algorithm` return the typed value          |
+| `StringToKey.hash_algorithm`, `hash_algorithm_type`                       | `hash_alg` → `HashAlgorithm`                                            |
+| `S2kParams.symmetric_algorithm`, `symmetric_algorithm_type`               | `sym_alg` → `SymmetricKeyAlgorithm`                                     |
+| `S2kParams.aead_algorithm`, `aead_algorithm_type`                         | `aead_mode` → `AeadAlgorithm`                                           |
+| `S2kParams.string_to_key`                                                 | `s2k`                                                                   |
+| `StringToKey.iterated(hash_algorithm=...)`                                | `StringToKey.iterated(hash_alg=...)`                                    |
+| `S2kParams.cfb(symmetric_algorithm=, string_to_key=)`                     | `S2kParams.cfb(sym_alg=, s2k=)`                                         |
+| `S2kParams.aead(symmetric_algorithm=, aead_algorithm=, string_to_key=)`   | `S2kParams.aead(sym_alg=, aead_mode=, s2k=)`                            |
+| `EcdhPublicParams.hash` / `alg_sym` → `str`                               | → `HashAlgorithm` / `SymmetricKeyAlgorithm`                             |
+| `LiteralDataHeader.mode` → `str`, `created` → `int`                       | → `DataMode`, `Timestamp`                                               |
+| `Message.literal_mode()` / `DecryptedMessage.literal_mode()` → `str`      | → `DataMode`                                                            |
 
 ## Reference documentation
 

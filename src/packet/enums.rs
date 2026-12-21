@@ -2,15 +2,19 @@ use pgp::packet::{
     DataMode as PgpDataMode, SignatureType as PgpSignatureType,
     SignatureVersion as PgpSignatureVersion,
 };
-use pyo3::{basic::CompareOp, prelude::*};
+use pyo3::{basic::CompareOp, prelude::*, types::PyAny};
 
 use crate::{
-    conversions::{data_mode_name, py_hash},
+    conversions::{data_mode_name, eq_richcmp, py_hash},
     info::signature_type_name,
 };
 
 /// Signature packet version backed by rPGP's ``SignatureVersion``.
-#[pyclass(module = "openpgp.packet", name = "SignatureVersion", from_py_object)]
+#[pyclass(
+    module = "openpgp.packet",
+    name = "SignatureVersion",
+    skip_from_py_object
+)]
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) struct PySignatureVersion {
     pub(crate) inner: PgpSignatureVersion,
@@ -95,7 +99,7 @@ impl PySignatureVersion {
 }
 
 /// Signature type backed by rPGP's ``SignatureType``.
-#[pyclass(module = "openpgp.packet", name = "SignatureType", from_py_object)]
+#[pyclass(module = "openpgp.packet", name = "SignatureType", skip_from_py_object)]
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) struct PySignatureType {
     pub(crate) inner: PgpSignatureType,
@@ -256,17 +260,13 @@ impl PySignatureType {
         py_hash(self.id())
     }
 
-    fn __richcmp__(&self, other: PyRef<'_, Self>, op: CompareOp) -> bool {
-        match op {
-            CompareOp::Eq => self.inner == other.inner,
-            CompareOp::Ne => self.inner != other.inner,
-            _ => false,
-        }
+    fn __richcmp__(&self, other: PyRef<'_, Self>, op: CompareOp, py: Python<'_>) -> Py<PyAny> {
+        eq_richcmp(py, self.inner == other.inner, op)
     }
 }
 
 /// Literal data mode backed by rPGP's ``DataMode``.
-#[pyclass(module = "openpgp.packet", name = "DataMode", from_py_object)]
+#[pyclass(module = "openpgp.packet", name = "DataMode", skip_from_py_object)]
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) struct PyDataMode {
     pub(crate) inner: PgpDataMode,
@@ -339,11 +339,7 @@ impl PyDataMode {
         py_hash(self.id())
     }
 
-    fn __richcmp__(&self, other: PyRef<'_, Self>, op: CompareOp) -> bool {
-        match op {
-            CompareOp::Eq => self.inner == other.inner,
-            CompareOp::Ne => self.inner != other.inner,
-            _ => false,
-        }
+    fn __richcmp__(&self, other: PyRef<'_, Self>, op: CompareOp, py: Python<'_>) -> Py<PyAny> {
+        eq_richcmp(py, self.inner == other.inner, op)
     }
 }

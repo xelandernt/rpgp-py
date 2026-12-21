@@ -9,9 +9,10 @@ use pgp::{
     },
     ser::Serialize,
 };
-use pyo3::{prelude::*, types::PyAny};
+use pyo3::{basic::CompareOp, prelude::*, types::PyAny};
 
 use crate::{
+    conversions::{eq_richcmp, py_hash},
     crypto::{PyCompressionAlgorithm, PyHashAlgorithm, PyPublicKeyAlgorithm},
     info::UserAttribute,
     packet::{
@@ -251,6 +252,22 @@ impl UserId {
     fn to_bytes(&self) -> PyResult<Vec<u8>> {
         serialize_packet_with_header(&self.inner)
     }
+
+    fn __str__(&self) -> String {
+        String::from_utf8_lossy(self.inner.id()).into_owned()
+    }
+
+    fn __repr__(&self) -> String {
+        format!("UserId({:?})", self.__str__())
+    }
+
+    fn __hash__(&self) -> u64 {
+        py_hash(self.inner.id())
+    }
+
+    fn __richcmp__(&self, other: PyRef<'_, Self>, op: CompareOp, py: Python<'_>) -> Py<PyAny> {
+        eq_richcmp(py, self.inner == other.inner, op)
+    }
 }
 
 /// An OpenPGP packet header backed by rPGP's ``PacketHeader``.
@@ -298,11 +315,16 @@ impl PacketHeader {
     }
 
     fn __repr__(&self) -> String {
+        let length = self
+            .inner
+            .packet_length()
+            .maybe_len()
+            .map_or_else(|| "None".to_string(), |length| length.to_string());
         format!(
-            "PacketHeader(version='{}', tag={}, packet_length={:?})",
+            "PacketHeader(version='{}', tag={}, length={})",
             crate::conversions::packet_header_version_name(self.inner.version()),
             u8::from(self.inner.tag()),
-            self.inner.packet_length()
+            length
         )
     }
 }

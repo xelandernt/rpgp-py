@@ -1,5 +1,6 @@
 import io
 import json
+import operator
 import os
 from pathlib import Path
 from typing import Any, TypedDict, cast
@@ -1857,3 +1858,84 @@ def test_literal_data_header_round_trips_into_message_builder() -> None:
         UserId.from_str("alice").to_bytes()
         == UserId.from_str("alice", PacketHeaderVersion.new()).to_bytes()
     )
+
+
+def test_user_id_compares_hashes_and_renders_by_value() -> None:
+    public_key, _ = SignedPublicKey.from_armor(
+        read_fixture_text("designated-revoker.pub.asc")
+    )
+    first = public_key.details.users[0].id
+    second = public_key.details.users[0].id
+
+    assert first is not second
+    assert first == second
+    assert len({first, second}) == 1
+    assert str(first) == public_key.user_ids[0]
+    assert repr(first).startswith("UserId(")
+    assert first != UserId.from_str("someone else")
+    assert UserId.from_str("alice") == UserId.from_str("alice")
+    assert hash(UserId.from_str("alice")) == hash(UserId.from_str("alice"))
+    assert str(UserId.from_str("alice")) == "alice"
+
+
+@pytest.mark.parametrize(
+    ("left", "right"),
+    [
+        (SignatureType.Binary, SignatureType.Text),
+        (DataMode.Binary, DataMode.Text),
+        (RevocationKeyClass.Default, RevocationKeyClass.Sensitive),
+        (HashAlgorithm.Sha1, HashAlgorithm.Sha256),
+        (PublicKeyAlgorithm.RSA, PublicKeyAlgorithm.DSA),
+        (Tag.PublicKey, Tag.Signature),
+        (ExpirationDuration.from_days(1), ExpirationDuration.from_days(2)),
+        (UserId.from_str("a"), UserId.from_str("b")),
+    ],
+)
+def test_unordered_value_types_reject_ordering(left: Any, right: Any) -> None:
+    assert left != right
+    for compare in (operator.lt, operator.le, operator.gt, operator.ge):
+        with pytest.raises(TypeError):
+            compare(left, right)
+
+
+def test_anonymous_recipient_is_honoured_for_every_recipient_shape() -> None:
+    secret_key, _ = SignedSecretKey.from_armor(SECRET_KEY)
+    subkey_recipient = secret_key.to_public_key().public_subkeys[0]
+    primary_only_recipient = (
+        SecretKeyParamsBuilder()
+        .version(4)
+        .key_type(KeyType.rsa(2048))
+        .can_certify(True)
+        .can_sign(True)
+        .can_encrypt(EncryptionCaps.all())
+        .primary_user_id("rsa")
+        .generate()
+        .to_public_key()
+    )
+    assert primary_only_recipient.public_subkeys == []
+
+    for recipient in (subkey_recipient, primary_only_recipient):
+        for version, packet_version in (
+            ("seipd-v1", PkeskVersion.V3),
+            ("seipd-v2", PkeskVersion.V6),
+        ):
+            anonymous = encrypt_session_key_to_recipient(
+                bytes(range(16)),
+                recipient,
+                version=version,
+                symmetric_algorithm="aes128",
+                anonymous_recipient=True,
+            )
+            named = encrypt_session_key_to_recipient(
+                bytes(range(16)),
+                recipient,
+                version=version,
+                symmetric_algorithm="aes128",
+            )
+            assert anonymous.version == named.version == packet_version
+            assert anonymous.recipient_is_anonymous is True
+            assert named.recipient_is_anonymous is False
+            assert (
+                Packet.from_bytes(anonymous.to_bytes()).to_bytes()
+                == anonymous.to_bytes()
+            )

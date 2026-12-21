@@ -3,7 +3,7 @@ use crate::{
     conversions::*,
     info::UserAttribute,
     serialization::*,
-    types::{KeyVersionInput, PyPacketHeaderVersion, PyS2kParams, TimestampInput},
+    types::{KeyVersionInput, PacketHeaderVersionInput, PyS2kParams, TimestampInput},
     *,
 };
 use pgp::packet::UserAttribute as PgpUserAttribute;
@@ -265,10 +265,10 @@ impl SubkeyParamsBuilder {
     /// Select the RFC 9580 packet-header framing used when serializing this subkey packet.
     fn packet_version<'py>(
         mut slf: PyRefMut<'py, Self>,
-        value: PyRef<'_, PyPacketHeaderVersion>,
+        value: PacketHeaderVersionInput,
     ) -> PyRefMut<'py, Self> {
-        slf.packet_version = value.inner;
-        slf.inner.packet_version(value.inner);
+        slf.packet_version = value.0;
+        slf.inner.packet_version(value.0);
         slf
     }
 
@@ -399,10 +399,10 @@ impl SecretKeyParamsBuilder {
     /// Select the RFC 9580 packet-header framing used when serializing the primary key packet.
     fn packet_version<'py>(
         mut slf: PyRefMut<'py, Self>,
-        value: PyRef<'_, PyPacketHeaderVersion>,
+        value: PacketHeaderVersionInput,
     ) -> PyRefMut<'py, Self> {
-        slf.packet_version = value.inner;
-        slf.inner.packet_version(value.inner);
+        slf.packet_version = value.0;
+        slf.inner.packet_version(value.0);
         slf
     }
 

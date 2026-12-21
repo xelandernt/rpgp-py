@@ -1075,14 +1075,14 @@ def test_user_attribute_image_packets_roundtrip_from_builder() -> None:
 
     secret_attribute = secret_attributes[0]
     public_attribute = public_attributes[0]
-    assert secret_attribute.user_attribute.kind == "image"
-    assert public_attribute.user_attribute.kind == "image"
-    assert secret_attribute.user_attribute.image_header_version == 1
-    assert public_attribute.user_attribute.image_header_version == 1
-    assert secret_attribute.user_attribute.image_format == "jpeg"
-    assert public_attribute.user_attribute.image_format == "jpeg"
-    assert secret_attribute.user_attribute.data == JPEG_USER_ATTRIBUTE_DATA
-    assert public_attribute.user_attribute.data == JPEG_USER_ATTRIBUTE_DATA
+    assert secret_attribute.attr.kind == "image"
+    assert public_attribute.attr.kind == "image"
+    assert secret_attribute.attr.image_header_version == 1
+    assert public_attribute.attr.image_header_version == 1
+    assert secret_attribute.attr.image_format == "jpeg"
+    assert public_attribute.attr.image_format == "jpeg"
+    assert secret_attribute.attr.data == JPEG_USER_ATTRIBUTE_DATA
+    assert public_attribute.attr.data == JPEG_USER_ATTRIBUTE_DATA
     assert len(secret_attribute.signatures) == 1
     assert len(public_attribute.signatures) == 1
     assert secret_attribute.signatures[0].typ() == SignatureType.CertPositive
@@ -1091,12 +1091,10 @@ def test_user_attribute_image_packets_roundtrip_from_builder() -> None:
     reparsed_secret, _ = SignedSecretKey.from_armor(secret_key.to_armored())
     reparsed_public, _ = SignedPublicKey.from_armor(public_key.to_armored())
     assert (
-        reparsed_secret.details.user_attributes[0].user_attribute.data
-        == JPEG_USER_ATTRIBUTE_DATA
+        reparsed_secret.details.user_attributes[0].attr.data == JPEG_USER_ATTRIBUTE_DATA
     )
     assert (
-        reparsed_public.details.user_attributes[0].user_attribute.data
-        == JPEG_USER_ATTRIBUTE_DATA
+        reparsed_public.details.user_attributes[0].attr.data == JPEG_USER_ATTRIBUTE_DATA
     )
 
 
@@ -1116,14 +1114,14 @@ def test_user_attribute_sequence_builder_preserves_order(
     )
 
     attributes = secret_key.details.user_attributes
-    assert [binding.user_attribute.data for binding in attributes] == [
+    assert [binding.attr.data for binding in attributes] == [
         bytes.fromhex("ffd8ffdb00"),
         bytes.fromhex("ffd8ffee010203"),
     ]
     for binding in attributes:
-        assert binding.user_attribute.kind == "image"
-        assert binding.user_attribute.image_format == "jpeg"
-        assert binding.user_attribute.image_header_version == 1
+        assert binding.attr.kind == "image"
+        assert binding.attr.image_format == "jpeg"
+        assert binding.attr.image_header_version == 1
         assert len(binding.signatures) == 1
         assert binding.signatures[0].typ() == SignatureType.CertPositive
 
@@ -1798,3 +1796,52 @@ def test_getter_values_round_trip_into_builder_inputs() -> None:
     assert StringToKey.iterated(hash_alg=HashAlgorithm.Sha512, count=96).hash_alg == (
         HashAlgorithm.Sha512
     )
+
+
+def test_packet_version_accepts_names_and_objects() -> None:
+    by_name = (
+        SecretKeyParamsBuilder()
+        .version(4)
+        .key_type(KeyType.ed25519())
+        .can_certify(True)
+        .can_sign(True)
+        .primary_user_id("alice")
+        .packet_version("old")
+        .subkey(
+            SubkeyParamsBuilder()
+            .version(4)
+            .key_type(KeyType.x25519())
+            .can_encrypt(EncryptionCaps.all())
+            .packet_version("old")
+            .build()
+        )
+        .generate()
+    )
+    assert by_name.packet_version == PacketHeaderVersion.old()
+    assert by_name.secret_subkeys[0].key.packet_version == PacketHeaderVersion.old()
+
+    by_object = (
+        SecretKeyParamsBuilder()
+        .version(4)
+        .key_type(KeyType.ed25519())
+        .can_certify(True)
+        .can_sign(True)
+        .primary_user_id("alice")
+        .packet_version(by_name.packet_version)
+        .generate()
+    )
+    assert by_object.packet_version == by_name.packet_version
+
+    unknown: Any = "ancient"
+    with pytest.raises(ValueError, match="packet_version must be 'old' or 'new'"):
+        SecretKeyParamsBuilder().packet_version(unknown)
+    with pytest.raises(ValueError, match="packet_version must be 'old' or 'new'"):
+        SubkeyParamsBuilder().packet_version(unknown)
+
+
+@pytest.mark.parametrize("version", [3, 5, KeyVersion.V3, KeyVersion.V5])
+def test_builders_reject_unsupported_key_versions(version: Any) -> None:
+    with pytest.raises(ValueError, match="unsupported key version"):
+        SecretKeyParamsBuilder().version(version)
+    with pytest.raises(ValueError, match="unsupported key version"):
+        SubkeyParamsBuilder().version(version)

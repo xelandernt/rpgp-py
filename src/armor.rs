@@ -14,7 +14,7 @@ use pyo3::{
     types::{PyAny, PyBytes},
 };
 
-use crate::{Headers, to_py_err};
+use crate::{Headers, conversions::eq_richcmp, to_py_err};
 
 struct ByteSource<'a>(&'a [u8]);
 
@@ -86,12 +86,8 @@ impl Pkcs1Type {
         format!("PKCS1Type.{}", self.inner)
     }
 
-    fn __richcmp__(&self, other: PyRef<'_, Self>, op: CompareOp) -> bool {
-        match op {
-            CompareOp::Eq => self.inner == other.inner,
-            CompareOp::Ne => self.inner != other.inner,
-            _ => false,
-        }
+    fn __richcmp__(&self, other: PyRef<'_, Self>, op: CompareOp, py: Python<'_>) -> Py<PyAny> {
+        eq_richcmp(py, self.inner == other.inner, op)
     }
 }
 
@@ -232,12 +228,8 @@ impl BlockType {
         format!("BlockType(name='{}')", self.name())
     }
 
-    fn __richcmp__(&self, other: PyRef<'_, Self>, op: CompareOp) -> bool {
-        match op {
-            CompareOp::Eq => self.inner == other.inner,
-            CompareOp::Ne => self.inner != other.inner,
-            _ => false,
-        }
+    fn __richcmp__(&self, other: PyRef<'_, Self>, op: CompareOp, py: Python<'_>) -> Py<PyAny> {
+        eq_richcmp(py, self.inner == other.inner, op)
     }
 }
 

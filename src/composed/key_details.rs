@@ -77,11 +77,6 @@ impl SignedUserAttribute {
     }
 
     #[getter]
-    fn user_attribute(&self) -> UserAttribute {
-        self.attr.clone()
-    }
-
-    #[getter]
     fn signatures(&self) -> Vec<Signature> {
         self.signatures.clone()
     }

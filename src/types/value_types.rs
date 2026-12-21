@@ -11,13 +11,16 @@ use pgp::{
     },
 };
 use pyo3::{
-    Borrowed, IntoPyObjectExt,
+    Borrowed,
     basic::CompareOp,
     prelude::*,
     types::{PyAny, PyBytes},
 };
 
-use crate::{conversions::py_hash, to_py_err};
+use crate::{
+    conversions::{eq_richcmp, py_hash},
+    to_py_err,
+};
 
 fn encode_hex(value: &[u8]) -> String {
     value.iter().map(|byte| format!("{byte:02x}")).collect()
@@ -77,12 +80,7 @@ impl PyExpirationDuration {
     }
 
     fn __richcmp__(&self, other: PyRef<'_, Self>, op: CompareOp, py: Python<'_>) -> Py<PyAny> {
-        match op {
-            CompareOp::Eq => (self.inner == other.inner).into_py_any(py),
-            CompareOp::Ne => (self.inner != other.inner).into_py_any(py),
-            _ => Ok(py.NotImplemented()),
-        }
-        .unwrap_or_else(|_| py.NotImplemented())
+        eq_richcmp(py, self.inner == other.inner, op)
     }
 }
 
@@ -279,12 +277,8 @@ impl PyPkeskVersion {
         py_hash(self.value())
     }
 
-    fn __richcmp__(&self, other: PyRef<'_, Self>, op: CompareOp) -> bool {
-        match op {
-            CompareOp::Eq => self.inner == other.inner,
-            CompareOp::Ne => self.inner != other.inner,
-            _ => false,
-        }
+    fn __richcmp__(&self, other: PyRef<'_, Self>, op: CompareOp, py: Python<'_>) -> Py<PyAny> {
+        eq_richcmp(py, self.inner == other.inner, op)
     }
 }
 
@@ -345,12 +339,8 @@ impl PySkeskVersion {
         py_hash(self.value())
     }
 
-    fn __richcmp__(&self, other: PyRef<'_, Self>, op: CompareOp) -> bool {
-        match op {
-            CompareOp::Eq => self.inner == other.inner,
-            CompareOp::Ne => self.inner != other.inner,
-            _ => false,
-        }
+    fn __richcmp__(&self, other: PyRef<'_, Self>, op: CompareOp, py: Python<'_>) -> Py<PyAny> {
+        eq_richcmp(py, self.inner == other.inner, op)
     }
 }
 
@@ -399,12 +389,8 @@ impl PyFingerprint {
         py_hash(self.inner.as_bytes())
     }
 
-    fn __richcmp__(&self, other: PyRef<'_, Self>, op: CompareOp) -> bool {
-        match op {
-            CompareOp::Eq => self.inner == other.inner,
-            CompareOp::Ne => self.inner != other.inner,
-            _ => false,
-        }
+    fn __richcmp__(&self, other: PyRef<'_, Self>, op: CompareOp, py: Python<'_>) -> Py<PyAny> {
+        eq_richcmp(py, self.inner == other.inner, op)
     }
 }
 
@@ -459,12 +445,8 @@ impl PyKeyId {
         py_hash(self.inner.as_ref())
     }
 
-    fn __richcmp__(&self, other: PyRef<'_, Self>, op: CompareOp) -> bool {
-        match op {
-            CompareOp::Eq => self.inner == other.inner,
-            CompareOp::Ne => self.inner != other.inner,
-            _ => false,
-        }
+    fn __richcmp__(&self, other: PyRef<'_, Self>, op: CompareOp, py: Python<'_>) -> Py<PyAny> {
+        eq_richcmp(py, self.inner == other.inner, op)
     }
 }
 
@@ -519,12 +501,8 @@ impl PyMpi {
         py_hash(self.inner.as_ref())
     }
 
-    fn __richcmp__(&self, other: PyRef<'_, Self>, op: CompareOp) -> bool {
-        match op {
-            CompareOp::Eq => self.inner == other.inner,
-            CompareOp::Ne => self.inner != other.inner,
-            _ => false,
-        }
+    fn __richcmp__(&self, other: PyRef<'_, Self>, op: CompareOp, py: Python<'_>) -> Py<PyAny> {
+        eq_richcmp(py, self.inner == other.inner, op)
     }
 }
 
@@ -609,12 +587,8 @@ impl PyPacketLength {
         py_hash((self.kind(), self.maybe_len()))
     }
 
-    fn __richcmp__(&self, other: PyRef<'_, Self>, op: CompareOp) -> bool {
-        match op {
-            CompareOp::Eq => self.inner == other.inner,
-            CompareOp::Ne => self.inner != other.inner,
-            _ => false,
-        }
+    fn __richcmp__(&self, other: PyRef<'_, Self>, op: CompareOp, py: Python<'_>) -> Py<PyAny> {
+        eq_richcmp(py, self.inner == other.inner, op)
     }
 }
 
@@ -799,12 +773,8 @@ impl PyTag {
         py_hash(self.value())
     }
 
-    fn __richcmp__(&self, other: PyRef<'_, Self>, op: CompareOp) -> bool {
-        match op {
-            CompareOp::Eq => self.inner == other.inner,
-            CompareOp::Ne => self.inner != other.inner,
-            _ => false,
-        }
+    fn __richcmp__(&self, other: PyRef<'_, Self>, op: CompareOp, py: Python<'_>) -> Py<PyAny> {
+        eq_richcmp(py, self.inner == other.inner, op)
     }
 }
 
@@ -837,7 +807,11 @@ impl FromPyObject<'_, '_> for KeyVersionInput {
 }
 
 /// Designated-revoker class backed by rPGP's ``RevocationKeyClass``.
-#[pyclass(module = "openpgp.types", name = "RevocationKeyClass", from_py_object)]
+#[pyclass(
+    module = "openpgp.types",
+    name = "RevocationKeyClass",
+    skip_from_py_object
+)]
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) struct PyRevocationKeyClass {
     pub(crate) inner: PgpRevocationKeyClass,
@@ -890,11 +864,7 @@ impl PyRevocationKeyClass {
         py_hash(self.id())
     }
 
-    fn __richcmp__(&self, other: PyRef<'_, Self>, op: CompareOp) -> bool {
-        match op {
-            CompareOp::Eq => self.inner == other.inner,
-            CompareOp::Ne => self.inner != other.inner,
-            _ => false,
-        }
+    fn __richcmp__(&self, other: PyRef<'_, Self>, op: CompareOp, py: Python<'_>) -> Py<PyAny> {
+        eq_richcmp(py, self.inner == other.inner, op)
     }
 }

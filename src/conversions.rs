@@ -1,5 +1,8 @@
 use crate::*;
-use pyo3::{Borrowed, types::PyAny};
+use pyo3::{
+    Borrowed,
+    types::{PyAny, PyBool},
+};
 
 /// A string-valued rPGP enum or its normalized string spelling.
 ///
@@ -29,6 +32,14 @@ impl FromPyObject<'_, '_> for NameInput {
 impl AsRef<str> for NameInput {
     fn as_ref(&self) -> &str {
         &self.0
+    }
+}
+
+pub(crate) fn eq_richcmp(py: Python<'_>, equal: bool, op: CompareOp) -> Py<PyAny> {
+    match op {
+        CompareOp::Eq => PyBool::new(py, equal).to_owned().into_any().unbind(),
+        CompareOp::Ne => PyBool::new(py, !equal).to_owned().into_any().unbind(),
+        _ => py.NotImplemented(),
     }
 }
 
