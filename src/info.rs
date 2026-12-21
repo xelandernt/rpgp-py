@@ -526,7 +526,7 @@ pub(crate) fn decrypted_signature_from_full_signature(
 }
 
 /// Decoded RFC 9580 key-flags subpacket metadata.
-#[pyclass(module = "openpgp.packet", from_py_object)]
+#[pyclass(module = "openpgp.packet", skip_from_py_object)]
 #[derive(Clone, Copy)]
 pub(crate) struct KeyFlags {
     pub(crate) certify: bool,
@@ -668,7 +668,7 @@ impl UserAttribute {
 }
 
 /// Decoded RFC 9580 Features subpacket metadata.
-#[pyclass(module = "openpgp.packet", from_py_object)]
+#[pyclass(module = "openpgp.packet", skip_from_py_object)]
 #[derive(Clone, Copy)]
 pub(crate) struct Features {
     pub(crate) seipd_v1: bool,

@@ -8,7 +8,11 @@ use crate::*;
 /// RFC 9580 distinguishes between the legacy "old" header format and the current "new" header
 /// format. rPGP exposes this via `types::PacketHeaderVersion`; the key builders use the selected
 /// value when serializing primary-key and subkey packets.
-#[pyclass(module = "openpgp.types", name = "PacketHeaderVersion", from_py_object)]
+#[pyclass(
+    module = "openpgp.types",
+    name = "PacketHeaderVersion",
+    skip_from_py_object
+)]
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) struct PyPacketHeaderVersion {
     pub(crate) inner: PgpPacketHeaderVersion,

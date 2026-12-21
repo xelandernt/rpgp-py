@@ -13,7 +13,11 @@ use pyo3::{basic::CompareOp, prelude::*};
 use crate::{conversions::normalized_algorithm_name, to_py_err};
 
 /// Hash algorithm backed by rPGP's ``HashAlgorithm``.
-#[pyclass(module = "openpgp.crypto.hash", name = "HashAlgorithm", from_py_object)]
+#[pyclass(
+    module = "openpgp.crypto.hash",
+    name = "HashAlgorithm",
+    skip_from_py_object
+)]
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) struct PyHashAlgorithm {
     pub(crate) inner: PgpHashAlgorithm,
@@ -144,7 +148,7 @@ impl PyHashAlgorithm {
 #[pyclass(
     module = "openpgp.crypto.sym",
     name = "SymmetricKeyAlgorithm",
-    from_py_object
+    skip_from_py_object
 )]
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) struct PySymmetricKeyAlgorithm {
@@ -308,7 +312,11 @@ impl PySymmetricKeyAlgorithm {
 }
 
 /// AEAD algorithm backed by rPGP's ``AeadAlgorithm``.
-#[pyclass(module = "openpgp.crypto.aead", name = "AeadAlgorithm", from_py_object)]
+#[pyclass(
+    module = "openpgp.crypto.aead",
+    name = "AeadAlgorithm",
+    skip_from_py_object
+)]
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) struct PyAeadAlgorithm {
     pub(crate) inner: PgpAeadAlgorithm,
@@ -405,7 +413,11 @@ impl PyAeadAlgorithm {
 }
 
 /// RFC 9580 AEAD chunk size backed by rPGP's ``ChunkSize``.
-#[pyclass(module = "openpgp.crypto.aead", name = "ChunkSize", from_py_object)]
+#[pyclass(
+    module = "openpgp.crypto.aead",
+    name = "ChunkSize",
+    skip_from_py_object
+)]
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) struct PyChunkSize {
     inner: PgpChunkSize,
@@ -493,7 +505,7 @@ impl PyChunkSize {
 #[pyclass(
     module = "openpgp.crypto.public_key",
     name = "PublicKeyAlgorithm",
-    from_py_object
+    skip_from_py_object
 )]
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) struct PyPublicKeyAlgorithm {
@@ -878,7 +890,7 @@ impl PyEccCurve {
 #[pyclass(
     module = "openpgp.types",
     name = "CompressionAlgorithm",
-    from_py_object
+    skip_from_py_object
 )]
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) struct PyCompressionAlgorithm {

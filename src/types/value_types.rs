@@ -113,7 +113,7 @@ impl PyTimestamp {
 }
 
 /// OpenPGP key-packet version backed by rPGP's ``KeyVersion``.
-#[pyclass(module = "openpgp.types", name = "KeyVersion", from_py_object)]
+#[pyclass(module = "openpgp.types", name = "KeyVersion", skip_from_py_object)]
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) struct PyKeyVersion {
     pub(crate) inner: PgpKeyVersion,
@@ -198,7 +198,7 @@ impl PyKeyVersion {
 }
 
 /// PKESK packet version backed by rPGP's ``PkeskVersion``.
-#[pyclass(module = "openpgp.types", name = "PkeskVersion", from_py_object)]
+#[pyclass(module = "openpgp.types", name = "PkeskVersion", skip_from_py_object)]
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) struct PyPkeskVersion {
     inner: PgpPkeskVersion,
@@ -252,7 +252,7 @@ impl PyPkeskVersion {
 }
 
 /// SKESK packet version backed by rPGP's ``SkeskVersion``.
-#[pyclass(module = "openpgp.types", name = "SkeskVersion", from_py_object)]
+#[pyclass(module = "openpgp.types", name = "SkeskVersion", skip_from_py_object)]
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) struct PySkeskVersion {
     inner: PgpSkeskVersion,
@@ -364,7 +364,7 @@ impl PyFingerprint {
 }
 
 /// A legacy eight-byte OpenPGP key ID backed by rPGP's ``KeyId``.
-#[pyclass(module = "openpgp.types", name = "KeyId", from_py_object)]
+#[pyclass(module = "openpgp.types", name = "KeyId", skip_from_py_object)]
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) struct PyKeyId {
     inner: PgpKeyId,
@@ -562,7 +562,7 @@ impl PyPacketLength {
 }
 
 /// OpenPGP packet tag backed by rPGP's ``Tag``.
-#[pyclass(module = "openpgp.types", name = "Tag", from_py_object)]
+#[pyclass(module = "openpgp.types", name = "Tag", skip_from_py_object)]
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) struct PyTag {
     pub(crate) inner: PgpTag,

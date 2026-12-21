@@ -11,7 +11,7 @@ use std::sync::Mutex;
 
 /// This mirrors rPGP's `EncryptionCaps` builder enum and RFC 9580 key-flags semantics for the
 /// "encrypt communications" and "encrypt storage" flags.
-#[pyclass(module = "openpgp.composed", from_py_object)]
+#[pyclass(module = "openpgp.composed", skip_from_py_object)]
 #[derive(Clone, Copy)]
 pub(crate) struct EncryptionCaps {
     pub(crate) inner: PgpEncryptionCaps,
