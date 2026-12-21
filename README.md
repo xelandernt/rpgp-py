@@ -275,6 +275,8 @@ The RFC 9980 algorithms from rPGP's `pqc` feature are always enabled:
 
 These algorithms require v6 keys, except ML-KEM-768+X25519, which is also
 allowed as a v4 subkey.
+Signatures made with the signing algorithms must use a hash with a digest of
+at least 256 bits, such as `sha256`, `sha512`, `sha3-256`, or `sha3-512`.
 
 ```python
 from openpgp.composed import (

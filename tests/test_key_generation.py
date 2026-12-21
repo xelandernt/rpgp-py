@@ -1651,6 +1651,22 @@ def test_pqc_public_key_algorithms_match_rfc_9980_registry(
     assert PublicKeyAlgorithm.Ed25519.is_pqc() is False
 
 
+def test_pqc_signatures_require_a_256_bit_digest() -> None:
+    secret_key = (
+        SecretKeyParamsBuilder()
+        .version(6)
+        .key_type(KeyType.ml_dsa65_ed25519())
+        .can_certify(True)
+        .can_sign(True)
+        .primary_user_id("Me-PQC <me-pqc@mail.com>")
+        .build()
+        .generate()
+    )
+
+    with pytest.raises(ValueError, match="digest size >= 256 bits"):
+        _sign_message(b"payload", secret_key, hash_algorithm="sha224")
+
+
 def test_pqc_key_types_follow_rfc_9980_key_version_rules() -> None:
     """Only ML-KEM-768+X25519 may appear on a v4 key."""
     with pytest.raises(
