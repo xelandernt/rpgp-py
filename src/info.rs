@@ -74,6 +74,7 @@ pub(crate) fn literal_mode_from_source(source: &[u8]) -> PyResult<Option<String>
     let message = prepare_message_for_content(source).map_err(to_py_err)?;
     Ok(message
         .literal_data_header()
+        .map_err(to_py_err)?
         .map(|header| data_mode_name(header.mode())))
 }
 
@@ -81,13 +82,14 @@ pub(crate) fn literal_filename_from_source(source: &[u8]) -> PyResult<Option<Vec
     let message = prepare_message_for_content(source).map_err(to_py_err)?;
     Ok(message
         .literal_data_header()
+        .map_err(to_py_err)?
         .map(|header| header.file_name().to_vec()))
 }
 
 pub(crate) fn signature_count_from_source(source: &[u8]) -> PyResult<usize> {
     let message = prepare_message_for_content(source).map_err(to_py_err)?;
     match message {
-        PgpMessage::Signed { reader, .. } => Ok(reader.num_signatures()),
+        PgpMessage::Signed { reader, .. } => reader.num_signatures().map_err(to_py_err),
         PgpMessage::Encrypted { .. } => Err(to_py_err(
             "message must be decrypted before inspecting signatures",
         )),
@@ -98,7 +100,7 @@ pub(crate) fn signature_count_from_source(source: &[u8]) -> PyResult<usize> {
 pub(crate) fn one_pass_signature_count_from_source(source: &[u8]) -> PyResult<usize> {
     let message = prepare_message_for_content(source).map_err(to_py_err)?;
     match message {
-        PgpMessage::Signed { reader, .. } => Ok(reader.num_one_pass_signatures()),
+        PgpMessage::Signed { reader, .. } => reader.num_one_pass_signatures().map_err(to_py_err),
         PgpMessage::Encrypted { .. } => Err(to_py_err(
             "message must be decrypted before inspecting signatures",
         )),
@@ -109,7 +111,7 @@ pub(crate) fn one_pass_signature_count_from_source(source: &[u8]) -> PyResult<us
 pub(crate) fn regular_signature_count_from_source(source: &[u8]) -> PyResult<usize> {
     let message = prepare_message_for_content(source).map_err(to_py_err)?;
     match message {
-        PgpMessage::Signed { reader, .. } => Ok(reader.num_regular_signatures()),
+        PgpMessage::Signed { reader, .. } => reader.num_regular_signatures().map_err(to_py_err),
         PgpMessage::Encrypted { .. } => Err(to_py_err(
             "message must be decrypted before inspecting signatures",
         )),

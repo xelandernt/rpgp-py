@@ -4,6 +4,7 @@ use crate::{
     info::*,
     packet::key_packets::{PublicKey, PublicSubkey},
     to_py_err,
+    types::PyExpirationDuration,
 };
 use pgp::{packet::Signature as PgpSignature, ser::Serialize};
 use pyo3::prelude::*;
@@ -86,16 +87,16 @@ impl Signature {
         signature_salt(&self.inner)
     }
 
-    fn key_expiration_time(&self) -> Option<u32> {
+    fn key_expiration_time(&self) -> Option<PyExpirationDuration> {
         self.inner
             .key_expiration_time()
-            .map(|duration| duration.as_secs())
+            .map(|inner| PyExpirationDuration { inner })
     }
 
-    fn signature_expiration_time(&self) -> Option<u32> {
+    fn signature_expiration_time(&self) -> Option<PyExpirationDuration> {
         self.inner
             .signature_expiration_time()
-            .map(|duration| duration.as_secs())
+            .map(|inner| PyExpirationDuration { inner })
     }
 
     fn created(&self) -> Option<u32> {

@@ -288,7 +288,9 @@ pub(crate) fn encrypted_data_packet_from_packet(
                 return Err(to_py_err("invalid GnuPG AEAD packet body"));
             }
             let aead = AeadAlgorithm::from(body[2]);
-            let iv_size = aead.iv_size();
+            let iv_size = aead
+                .iv_size()
+                .ok_or_else(|| to_py_err("unsupported GnuPG AEAD algorithm"))?;
             if body.len() < 4 + iv_size {
                 return Err(to_py_err("invalid GnuPG AEAD packet body"));
             }

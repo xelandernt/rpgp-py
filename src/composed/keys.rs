@@ -547,7 +547,7 @@ impl PublicRecipient {
         symmetric_algorithm: SymmetricKeyAlgorithm,
         anonymous_recipient: bool,
     ) -> PyResult<PgpPublicKeyEncryptedSessionKey> {
-        let packet = match self {
+        match self {
             Self::Certificate(recipient) => {
                 if let Some(subkey) = recipient
                     .public_subkeys
@@ -561,6 +561,7 @@ impl PublicRecipient {
                                 session_key,
                                 symmetric_algorithm,
                                 subkey,
+                                anonymous_recipient,
                             )
                             .map_err(to_py_err)
                         }
@@ -569,6 +570,7 @@ impl PublicRecipient {
                                 rand::thread_rng(),
                                 session_key,
                                 subkey,
+                                anonymous_recipient,
                             )
                             .map_err(to_py_err)
                         }
@@ -581,6 +583,7 @@ impl PublicRecipient {
                                 session_key,
                                 symmetric_algorithm,
                                 recipient,
+                                anonymous_recipient,
                             )
                             .map_err(to_py_err)
                         }
@@ -589,6 +592,7 @@ impl PublicRecipient {
                                 rand::thread_rng(),
                                 session_key,
                                 recipient,
+                                anonymous_recipient,
                             )
                             .map_err(to_py_err)
                         }
@@ -610,6 +614,7 @@ impl PublicRecipient {
                             session_key,
                             symmetric_algorithm,
                             subkey,
+                            anonymous_recipient,
                         )
                         .map_err(to_py_err)
                     }
@@ -618,42 +623,13 @@ impl PublicRecipient {
                             rand::thread_rng(),
                             session_key,
                             subkey,
+                            anonymous_recipient,
                         )
                         .map_err(to_py_err)
                     }
                 }
             }
-        }?;
-
-        Ok(if anonymous_recipient {
-            match packet {
-                PgpPublicKeyEncryptedSessionKey::V3 {
-                    packet_header,
-                    id: _,
-                    pk_algo,
-                    values,
-                } => PgpPublicKeyEncryptedSessionKey::V3 {
-                    packet_header,
-                    id: KeyId::WILDCARD,
-                    pk_algo,
-                    values,
-                },
-                PgpPublicKeyEncryptedSessionKey::V6 {
-                    packet_header,
-                    fingerprint: _,
-                    pk_algo,
-                    values,
-                } => PgpPublicKeyEncryptedSessionKey::V6 {
-                    packet_header,
-                    fingerprint: None,
-                    pk_algo,
-                    values,
-                },
-                other => other,
-            }
-        } else {
-            packet
-        })
+        }
     }
 }
 

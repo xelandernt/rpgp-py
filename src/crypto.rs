@@ -379,11 +379,11 @@ impl PyAeadAlgorithm {
         self.inner.into()
     }
 
-    fn nonce_size(&self) -> usize {
+    fn nonce_size(&self) -> Option<usize> {
         self.inner.nonce_size()
     }
 
-    fn iv_size(&self) -> usize {
+    fn iv_size(&self) -> Option<usize> {
         self.inner.iv_size()
     }
 

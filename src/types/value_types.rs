@@ -1,15 +1,15 @@
-use std::io::Cursor;
+use std::{io::Cursor, num::NonZero};
 
 use pgp::{
     ser::Serialize,
     types::{
-        Duration as PgpDuration, Fingerprint as PgpFingerprint, KeyId as PgpKeyId,
-        KeyVersion as PgpKeyVersion, Mpi as PgpMpi, PacketLength as PgpPacketLength,
-        PkeskVersion as PgpPkeskVersion, SkeskVersion as PgpSkeskVersion, Tag as PgpTag,
-        Timestamp as PgpTimestamp,
+        ExpirationDuration as PgpExpirationDuration, Fingerprint as PgpFingerprint,
+        KeyId as PgpKeyId, KeyVersion as PgpKeyVersion, Mpi as PgpMpi,
+        PacketLength as PgpPacketLength, PkeskVersion as PgpPkeskVersion,
+        SkeskVersion as PgpSkeskVersion, Tag as PgpTag, Timestamp as PgpTimestamp,
     },
 };
-use pyo3::{basic::CompareOp, prelude::*, types::PyBytes};
+use pyo3::{IntoPyObjectExt, basic::CompareOp, prelude::*, types::PyBytes};
 
 use crate::to_py_err;
 
@@ -17,23 +17,41 @@ fn encode_hex(value: &[u8]) -> String {
     value.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
-/// An OpenPGP duration backed by rPGP's ``Duration``.
-#[pyclass(module = "openpgp.types", name = "Duration", from_py_object)]
+/// An OpenPGP expiration duration backed by rPGP's ``ExpirationDuration``.
+#[pyclass(module = "openpgp.types", name = "ExpirationDuration", from_py_object)]
 #[derive(Clone, PartialEq, Eq)]
-pub(crate) struct PyDuration {
-    inner: PgpDuration,
+pub(crate) struct PyExpirationDuration {
+    pub(crate) inner: PgpExpirationDuration,
+}
+
+fn non_zero_duration(value: u32) -> PyResult<NonZero<u32>> {
+    NonZero::new(value).ok_or_else(|| to_py_err("expiration duration must not be zero"))
 }
 
 #[pymethods]
-impl PyDuration {
+impl PyExpirationDuration {
     #[staticmethod]
-    fn from_secs(seconds: u32) -> Self {
+    fn no_expiration() -> Self {
         Self {
-            inner: PgpDuration::from_secs(seconds),
+            inner: PgpExpirationDuration::NoExpiration,
         }
     }
 
-    fn as_secs(&self) -> u32 {
+    #[staticmethod]
+    fn from_secs(seconds: u32) -> PyResult<Self> {
+        Ok(Self {
+            inner: PgpExpirationDuration::from_secs(non_zero_duration(seconds)?),
+        })
+    }
+
+    #[staticmethod]
+    fn from_days(days: u32) -> PyResult<Self> {
+        Ok(Self {
+            inner: PgpExpirationDuration::from_days(non_zero_duration(days)?),
+        })
+    }
+
+    fn as_secs(&self) -> Option<u32> {
         self.inner.as_secs()
     }
 
@@ -41,23 +59,24 @@ impl PyDuration {
         self.inner.to_bytes().map_err(to_py_err)
     }
 
-    fn __int__(&self) -> u32 {
-        self.as_secs()
-    }
-
     fn __repr__(&self) -> String {
-        format!("Duration.from_secs({})", self.as_secs())
+        match self.as_secs() {
+            Some(seconds) => format!("ExpirationDuration.from_secs({seconds})"),
+            None => "ExpirationDuration.no_expiration()".to_string(),
+        }
     }
 
-    fn __richcmp__(&self, other: PyRef<'_, Self>, op: CompareOp) -> bool {
+    fn __hash__(&self) -> u64 {
+        self.as_secs().map_or(0, u64::from)
+    }
+
+    fn __richcmp__(&self, other: PyRef<'_, Self>, op: CompareOp, py: Python<'_>) -> Py<PyAny> {
         match op {
-            CompareOp::Eq => self.inner == other.inner,
-            CompareOp::Ne => self.inner != other.inner,
-            CompareOp::Lt => self.inner < other.inner,
-            CompareOp::Le => self.inner <= other.inner,
-            CompareOp::Gt => self.inner > other.inner,
-            CompareOp::Ge => self.inner >= other.inner,
+            CompareOp::Eq => (self.inner == other.inner).into_py_any(py),
+            CompareOp::Ne => (self.inner != other.inner).into_py_any(py),
+            _ => Ok(py.NotImplemented()),
         }
+        .unwrap_or_else(|_| py.NotImplemented())
     }
 }
 

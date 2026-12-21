@@ -237,7 +237,10 @@ impl PyS2kParams {
     ) -> PyResult<Self> {
         let sym_alg = symmetric_algorithm_from_name(symmetric_algorithm.as_ref())?;
         let aead_mode = aead_algorithm_from_name(aead_algorithm.as_ref())?;
-        let nonce = exact_or_random_vec(nonce, aead_mode.nonce_size(), "nonce")?;
+        let nonce_size = aead_mode
+            .nonce_size()
+            .ok_or_else(|| to_py_err("aead algorithm has no known nonce size"))?;
+        let nonce = exact_or_random_vec(nonce, nonce_size, "nonce")?;
         Ok(Self {
             inner: PgpS2kParams::Aead {
                 sym_alg,

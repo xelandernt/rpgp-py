@@ -295,7 +295,7 @@ fn select_verifier_for_signature<'a>(
                 None
             }
         })
-        .last();
+        .next_back();
 
     let issuer_key_id = match &config.version_specific {
         SignatureVersionSpecific::V2 { issuer_key_id, .. }
@@ -309,7 +309,7 @@ fn select_verifier_for_signature<'a>(
                     None
                 }
             })
-            .last(),
+            .next_back(),
     };
 
     if let Some(issuer_fingerprint) = issuer_fingerprint {
@@ -349,14 +349,17 @@ pub(crate) fn decrypted_message_from_parsed(
 
     let literal_mode = message
         .literal_data_header()
+        .map_err(to_py_err)?
         .map(|header| data_mode_name(header.mode()));
     let literal_filename = message
         .literal_data_header()
+        .map_err(to_py_err)?
         .map(|header| header.file_name().to_vec());
     let payload = message.as_data_vec().map_err(to_py_err)?;
     let signatures = match &message {
         PgpMessage::Signed { reader, .. } => reader
             .signatures()
+            .map_err(to_py_err)?
             .ok_or_else(|| to_py_err("cannot inspect signatures before reading the message"))?
             .iter()
             .map(decrypted_signature_from_full_signature)
@@ -486,6 +489,7 @@ impl Message {
         let message = prepare_message_for_content(&self.source).map_err(to_py_err)?;
         Ok(message
             .literal_data_header()
+            .map_err(to_py_err)?
             .map(literal_data_header_from_raw))
     }
 
@@ -527,6 +531,7 @@ impl Message {
         match &message {
             PgpMessage::Signed { reader, .. } => Ok(reader
                 .signatures()
+                .map_err(to_py_err)?
                 .ok_or_else(|| to_py_err("cannot inspect signatures before reading the message"))?
                 .iter()
                 .map(|sig| signature_packet_from_raw(sig.signature()))
@@ -578,7 +583,7 @@ impl Message {
 
         let (signature, verifier) = match &message {
             PgpMessage::Signed { reader, .. } => {
-                let signatures = reader.signatures().ok_or_else(|| {
+                let signatures = reader.signatures().map_err(to_py_err)?.ok_or_else(|| {
                     to_py_err("cannot verify signatures before reading the message")
                 })?;
                 let signature = signatures
@@ -1347,7 +1352,9 @@ mod tests {
         message.as_data_vec().unwrap();
 
         let sig = match &message {
-            PgpMessage::Signed { reader, .. } => reader.signatures().unwrap()[0].signature(),
+            PgpMessage::Signed { reader, .. } => {
+                reader.signatures().unwrap().unwrap()[0].signature()
+            }
             _ => panic!("expected signed message"),
         };
         let verifier = select_verifier_for_signature(&public_key, sig).unwrap();

@@ -11,6 +11,6 @@ pub(crate) use public_params::{
     SlhDsaShake256sPublicParams, UnknownPublicParams, X448PublicParams, X25519PublicParams,
 };
 pub(crate) use value_types::{
-    PyDuration, PyFingerprint, PyKeyId, PyKeyVersion, PyMpi, PyPacketLength, PyPkeskVersion,
-    PySkeskVersion, PyTag, PyTimestamp,
+    PyExpirationDuration, PyFingerprint, PyKeyId, PyKeyVersion, PyMpi, PyPacketLength,
+    PyPkeskVersion, PySkeskVersion, PyTag, PyTimestamp,
 };

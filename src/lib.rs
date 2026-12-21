@@ -108,7 +108,7 @@ pub(crate) fn _openpgp(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<composed::KeyType>()?;
     module.add_class::<types::PyStringToKey>()?;
     module.add_class::<types::PyS2kParams>()?;
-    module.add_class::<types::PyDuration>()?;
+    module.add_class::<types::PyExpirationDuration>()?;
     module.add_class::<types::PyTimestamp>()?;
     module.add_class::<types::PyKeyVersion>()?;
     module.add_class::<types::PyPkeskVersion>()?;

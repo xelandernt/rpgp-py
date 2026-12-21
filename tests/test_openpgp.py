@@ -34,7 +34,7 @@ from openpgp.composed import (
 from openpgp.packet import Packet, PacketParser, Signature
 from openpgp.types import (
     CompressionAlgorithm,
-    Duration,
+    ExpirationDuration,
     Fingerprint,
     KeyId,
     KeyVersion,
@@ -495,6 +495,9 @@ def test_native_algorithm_bindings_delegate_to_rpgp() -> None:
     assert HashAlgorithm.Sha256.digest_size() == 32
     assert SymmetricKeyAlgorithm.AES256.key_size() == 32
     assert AeadAlgorithm.Ocb.nonce_size() == 15
+    assert AeadAlgorithm.Ocb.iv_size() == 15
+    assert AeadAlgorithm(99).nonce_size() is None
+    assert AeadAlgorithm(99).iv_size() is None
     assert ChunkSize().as_byte_size() == 4096
     assert ECCCurve.P256.hash_algo() == HashAlgorithm.Sha256
 
@@ -506,8 +509,29 @@ def test_native_algorithm_bindings_delegate_to_rpgp() -> None:
     assert KeyType.ecdsa(ECCCurve.P256).can_sign()
 
 
+def test_signature_expiration_times_return_expiration_durations() -> None:
+    public_key, _ = SignedPublicKey.from_armor(
+        read_fixture_text("autocrypt-alice.pub.asc")
+    )
+    certification = public_key.details.users[0].signatures[0]
+
+    key_expiration = certification.key_expiration_time()
+    assert key_expiration == ExpirationDuration.from_days(730)
+    assert key_expiration is not None
+    assert key_expiration.as_secs() == 63_072_000
+    assert certification.signature_expiration_time() is None
+    assert key_expiration != ExpirationDuration.no_expiration()
+    assert len({key_expiration, ExpirationDuration.from_secs(63_072_000)}) == 1
+
+
 def test_native_core_value_types_round_trip() -> None:
-    assert Duration.from_secs(9).to_bytes() == b"\x00\x00\x00\x09"
+    assert ExpirationDuration.from_secs(9).to_bytes() == b"\x00\x00\x00\x09"
+    assert ExpirationDuration.from_secs(9).as_secs() == 9
+    assert ExpirationDuration.from_days(2) == ExpirationDuration.from_secs(172_800)
+    assert ExpirationDuration.no_expiration().as_secs() is None
+    assert ExpirationDuration.no_expiration().to_bytes() == bytes(4)
+    with pytest.raises(Error, match="must not be zero"):
+        ExpirationDuration.from_secs(0)
     assert Timestamp.from_secs(10).to_bytes() == b"\x00\x00\x00\x0a"
     assert KeyVersion.V6.fingerprint_len() == 32
     fingerprint = Fingerprint(KeyVersion.V4, bytes(range(20)))
@@ -1462,6 +1486,7 @@ def test_encrypt_session_key_to_recipient_supports_anonymous_recipient() -> None
     assert packet.recipient_is_anonymous is True
     assert packet.recipient_fingerprint is None
     assert packet.recipient_key_id is None
+    assert Packet.from_bytes(packet.to_bytes()).to_bytes() == packet.to_bytes()
 
 
 def test_encrypt_message_to_recipient_supports_anonymous_recipient() -> None:
