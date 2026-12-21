@@ -132,7 +132,7 @@ fn unsupported_public_params(kind: &str) -> PyErr {
 }
 
 fn mpi_bytes(value: impl Into<PgpMpi>) -> Vec<u8> {
-    value.into().as_ref().to_vec()
+    PgpMpi::from_slice(value.into().as_ref()).as_ref().to_vec()
 }
 
 fn ecdh_curve_point(curve: &PgpEcdhPublicParamsCurve) -> Option<Vec<u8>> {

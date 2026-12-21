@@ -21,7 +21,7 @@ from openpgp.crypto.hash import HashAlgorithm
 from openpgp.crypto.public_key import PublicKeyAlgorithm
 from openpgp.crypto.sym import SymmetricKeyAlgorithm
 from openpgp.errors import Error
-from openpgp.packet import Signature, SignatureType
+from openpgp.packet import Packet, Signature, SignatureType
 from openpgp.packet import UserAttribute
 from openpgp.types import (
     CompressionAlgorithm,
@@ -36,6 +36,7 @@ from openpgp.types import (
     MlKem1024X448PublicParams,
     PacketHeaderVersion,
     PublicParams,
+    RsaPublicParams,
     S2kParams,
     SlhDsaShake128fPublicParams,
     SlhDsaShake128sPublicParams,
@@ -1991,3 +1992,74 @@ def test_ecdh_public_params_expose_curve_params_and_kdf_type() -> None:
     with pytest.raises(TypeError):
         operator.lt(cast(Any, kdf_type), cast(Any, EcdhKdfType.Native))
     assert params.kdf_type == other_params.kdf_type == "native"
+
+
+def _public_key_packets(version: KeyVersionNumber) -> tuple[list[Packet], list[Packet]]:
+    public_key = (
+        build_modern_signing_key(version)
+        .subkey(
+            SubkeyParamsBuilder()
+            .version(version)
+            .key_type(KeyType.x25519())
+            .can_encrypt(EncryptionCaps.all())
+            .build()
+        )
+        .build()
+        .generate()
+        .to_public_key()
+    )
+    packets = Packet.from_bytes_many(public_key.to_bytes())
+    subkey_index = next(
+        index for index, packet in enumerate(packets) if packet.kind == "public-subkey"
+    )
+    return packets[:subkey_index], packets[subkey_index:]
+
+
+def test_public_subkey_that_fails_to_parse_is_skipped() -> None:
+    primary_packets, subkey_packets = _public_key_packets(4)
+    subkey = bytearray(subkey_packets[0].to_bytes())
+    assert subkey[0] == 0xCE
+    subkey[2] = 9
+
+    with pytest.raises(Error, match="Invalid public subkey packet") as error:
+        Packet.from_bytes(bytes(subkey))
+    assert error.value.code == "PARSING"
+
+    public_key = SignedPublicKey.from_bytes(
+        b"".join(packet.to_bytes() for packet in primary_packets)
+        + bytes(subkey)
+        + b"".join(packet.to_bytes() for packet in subkey_packets[1:])
+    )
+    assert public_key.public_subkeys == []
+    assert public_key.user_ids == ["Me-X <me-25519-rfc9580@mail.com>"]
+
+
+def test_v4_primary_key_rejects_a_v6_subkey() -> None:
+    v4_primary_packets, _ = _public_key_packets(4)
+    _, v6_subkey_packets = _public_key_packets(6)
+    mixed = b"".join(
+        packet.to_bytes() for packet in [*v4_primary_packets, *v6_subkey_packets]
+    )
+
+    with pytest.raises(Error, match="Illegal public subkey V6 in v4 key"):
+        SignedPublicKey.from_bytes(mixed)
+
+
+def test_rsa_public_params_expose_minimal_big_endian_integers() -> None:
+    public_key = (
+        SecretKeyParamsBuilder()
+        .version(4)
+        .key_type(KeyType.rsa(2048))
+        .can_certify(True)
+        .can_sign(True)
+        .primary_user_id("rsa")
+        .generate()
+        .to_public_key()
+    )
+    params = public_key.public_params
+
+    assert isinstance(params, RsaPublicParams)
+    assert params.rsa_bits == 2048
+    assert len(params.key.n) == 256
+    assert int.from_bytes(params.key.n, "big").bit_length() == 2048
+    assert params.key.e == b"\x01\x00\x01"
