@@ -1,12 +1,12 @@
 use crate::{
-    crypto::{PyAeadAlgorithm, PyCompressionAlgorithm, PyHashAlgorithm, PySymmetricKeyAlgorithm},
+    crypto::{AeadAlgorithm, CompressionAlgorithm, HashAlgorithm, SymmetricKeyAlgorithm},
     info::*,
     packet::{
-        PySignatureType, PySignatureVersion,
+        SignatureType, SignatureVersion,
         key_packets::{PublicKey, PublicSubkey},
     },
     to_py_err,
-    types::{PyExpirationDuration, PyFingerprint, PyKeyId, PyTimestamp},
+    types::{ExpirationDuration, Fingerprint, KeyId, Timestamp},
 };
 use pgp::{packet::Signature as PgpSignature, ser::Serialize};
 use pyo3::prelude::*;
@@ -62,18 +62,18 @@ impl Signature {
             .map_err(to_py_err)
     }
 
-    fn version(&self) -> PySignatureVersion {
-        PySignatureVersion {
+    fn version(&self) -> SignatureVersion {
+        SignatureVersion {
             inner: self.inner.version(),
         }
     }
 
-    fn typ(&self) -> Option<PySignatureType> {
-        self.inner.typ().map(|inner| PySignatureType { inner })
+    fn typ(&self) -> Option<SignatureType> {
+        self.inner.typ().map(|inner| SignatureType { inner })
     }
 
-    fn hash_alg(&self) -> Option<PyHashAlgorithm> {
-        self.inner.hash_alg().map(|inner| PyHashAlgorithm { inner })
+    fn hash_alg(&self) -> Option<HashAlgorithm> {
+        self.inner.hash_alg().map(|inner| HashAlgorithm { inner })
     }
 
     fn signed_hash_value(&self) -> Option<Vec<u8>> {
@@ -84,74 +84,74 @@ impl Signature {
         signature_salt(&self.inner)
     }
 
-    fn key_expiration_time(&self) -> Option<PyExpirationDuration> {
+    fn key_expiration_time(&self) -> Option<ExpirationDuration> {
         self.inner
             .key_expiration_time()
-            .map(|inner| PyExpirationDuration { inner })
+            .map(|inner| ExpirationDuration { inner })
     }
 
-    fn signature_expiration_time(&self) -> Option<PyExpirationDuration> {
+    fn signature_expiration_time(&self) -> Option<ExpirationDuration> {
         self.inner
             .signature_expiration_time()
-            .map(|inner| PyExpirationDuration { inner })
+            .map(|inner| ExpirationDuration { inner })
     }
 
-    fn created(&self) -> Option<PyTimestamp> {
-        self.inner.created().map(|inner| PyTimestamp { inner })
+    fn created(&self) -> Option<Timestamp> {
+        self.inner.created().map(|inner| Timestamp { inner })
     }
 
-    fn issuer_key_id(&self) -> Vec<PyKeyId> {
+    fn issuer_key_id(&self) -> Vec<KeyId> {
         self.inner
             .issuer_key_id()
             .into_iter()
-            .map(|inner| PyKeyId { inner: *inner })
+            .map(|inner| KeyId { inner: *inner })
             .collect()
     }
 
-    fn issuer_fingerprint(&self) -> Vec<PyFingerprint> {
+    fn issuer_fingerprint(&self) -> Vec<Fingerprint> {
         self.inner
             .issuer_fingerprint()
             .into_iter()
-            .map(|inner| PyFingerprint {
+            .map(|inner| Fingerprint {
                 inner: inner.clone(),
             })
             .collect()
     }
 
-    fn preferred_symmetric_algs(&self) -> Vec<PySymmetricKeyAlgorithm> {
+    fn preferred_symmetric_algs(&self) -> Vec<SymmetricKeyAlgorithm> {
         self.inner
             .preferred_symmetric_algs()
             .iter()
-            .map(|inner| PySymmetricKeyAlgorithm { inner: *inner })
+            .map(|inner| SymmetricKeyAlgorithm { inner: *inner })
             .collect()
     }
 
-    fn preferred_aead_algs(&self) -> Vec<(PySymmetricKeyAlgorithm, PyAeadAlgorithm)> {
+    fn preferred_aead_algs(&self) -> Vec<(SymmetricKeyAlgorithm, AeadAlgorithm)> {
         self.inner
             .preferred_aead_algs()
             .iter()
             .map(|(symmetric, aead)| {
                 (
-                    PySymmetricKeyAlgorithm { inner: *symmetric },
-                    PyAeadAlgorithm { inner: *aead },
+                    SymmetricKeyAlgorithm { inner: *symmetric },
+                    AeadAlgorithm { inner: *aead },
                 )
             })
             .collect()
     }
 
-    fn preferred_hash_algs(&self) -> Vec<PyHashAlgorithm> {
+    fn preferred_hash_algs(&self) -> Vec<HashAlgorithm> {
         self.inner
             .preferred_hash_algs()
             .iter()
-            .map(|inner| PyHashAlgorithm { inner: *inner })
+            .map(|inner| HashAlgorithm { inner: *inner })
             .collect()
     }
 
-    fn preferred_compression_algs(&self) -> Vec<PyCompressionAlgorithm> {
+    fn preferred_compression_algs(&self) -> Vec<CompressionAlgorithm> {
         self.inner
             .preferred_compression_algs()
             .iter()
-            .map(|inner| PyCompressionAlgorithm { inner: *inner })
+            .map(|inner| CompressionAlgorithm { inner: *inner })
             .collect()
     }
 

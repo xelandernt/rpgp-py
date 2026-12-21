@@ -1,8 +1,8 @@
 use crate::{
-    crypto::PyPublicKeyAlgorithm,
+    crypto::PublicKeyAlgorithm,
     serialization::s2k_params_from_secret_params,
     types::{
-        PyFingerprint, PyKeyId, PyKeyVersion, PyPacketHeaderVersion, PyS2kParams, PyTimestamp,
+        Fingerprint, KeyId, KeyVersion, PacketHeaderVersion, S2kParams, Timestamp,
         public_params::public_params_object,
     },
 };
@@ -63,7 +63,7 @@ pub(crate) struct PublicSubkey {
 #[derive(Clone)]
 pub(crate) struct SecretKey {
     data: KeyPacketData,
-    secret_s2k: PyS2kParams,
+    secret_s2k: S2kParams,
     pub(crate) inner: PgpSecretKey,
 }
 
@@ -71,7 +71,7 @@ pub(crate) struct SecretKey {
 #[derive(Clone)]
 pub(crate) struct SecretSubkey {
     data: KeyPacketData,
-    secret_s2k: PyS2kParams,
+    secret_s2k: S2kParams,
     pub(crate) inner: PgpSecretSubkey,
 }
 
@@ -80,36 +80,36 @@ macro_rules! key_packet_methods {
         #[pymethods]
         impl $ty {
             #[getter]
-            fn fingerprint(&self) -> PyFingerprint {
-                PyFingerprint {
+            fn fingerprint(&self) -> Fingerprint {
+                Fingerprint {
                     inner: self.data.fingerprint.clone(),
                 }
             }
 
             #[getter]
-            fn legacy_key_id(&self) -> PyKeyId {
-                PyKeyId {
+            fn legacy_key_id(&self) -> KeyId {
+                KeyId {
                     inner: self.data.legacy_key_id,
                 }
             }
 
             #[getter]
-            fn version(&self) -> PyKeyVersion {
-                PyKeyVersion {
+            fn version(&self) -> KeyVersion {
+                KeyVersion {
                     inner: self.data.version,
                 }
             }
 
             #[getter]
-            fn created_at(&self) -> PyTimestamp {
-                PyTimestamp {
+            fn created_at(&self) -> Timestamp {
+                Timestamp {
                     inner: self.data.created_at,
                 }
             }
 
             #[getter]
-            fn algorithm(&self) -> PyPublicKeyAlgorithm {
-                PyPublicKeyAlgorithm {
+            fn algorithm(&self) -> PublicKeyAlgorithm {
+                PublicKeyAlgorithm {
                     inner: self.data.algorithm,
                 }
             }
@@ -120,8 +120,8 @@ macro_rules! key_packet_methods {
             }
 
             #[getter]
-            fn packet_version(&self) -> PyPacketHeaderVersion {
-                PyPacketHeaderVersion {
+            fn packet_version(&self) -> PacketHeaderVersion {
+                PacketHeaderVersion {
                     inner: self.data.packet_version,
                 }
             }
@@ -146,36 +146,36 @@ macro_rules! secret_key_packet_methods {
         #[pymethods]
         impl $ty {
             #[getter]
-            fn fingerprint(&self) -> PyFingerprint {
-                PyFingerprint {
+            fn fingerprint(&self) -> Fingerprint {
+                Fingerprint {
                     inner: self.data.fingerprint.clone(),
                 }
             }
 
             #[getter]
-            fn legacy_key_id(&self) -> PyKeyId {
-                PyKeyId {
+            fn legacy_key_id(&self) -> KeyId {
+                KeyId {
                     inner: self.data.legacy_key_id,
                 }
             }
 
             #[getter]
-            fn version(&self) -> PyKeyVersion {
-                PyKeyVersion {
+            fn version(&self) -> KeyVersion {
+                KeyVersion {
                     inner: self.data.version,
                 }
             }
 
             #[getter]
-            fn created_at(&self) -> PyTimestamp {
-                PyTimestamp {
+            fn created_at(&self) -> Timestamp {
+                Timestamp {
                     inner: self.data.created_at,
                 }
             }
 
             #[getter]
-            fn algorithm(&self) -> PyPublicKeyAlgorithm {
-                PyPublicKeyAlgorithm {
+            fn algorithm(&self) -> PublicKeyAlgorithm {
+                PublicKeyAlgorithm {
                     inner: self.data.algorithm,
                 }
             }
@@ -186,14 +186,14 @@ macro_rules! secret_key_packet_methods {
             }
 
             #[getter]
-            fn packet_version(&self) -> PyPacketHeaderVersion {
-                PyPacketHeaderVersion {
+            fn packet_version(&self) -> PacketHeaderVersion {
+                PacketHeaderVersion {
                     inner: self.data.packet_version,
                 }
             }
 
             #[getter]
-            fn secret_s2k(&self) -> PyS2kParams {
+            fn secret_s2k(&self) -> S2kParams {
                 self.secret_s2k.clone()
             }
 

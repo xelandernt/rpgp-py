@@ -27,9 +27,9 @@ fn encode_hex(value: &[u8]) -> String {
 }
 
 /// An OpenPGP expiration duration backed by rPGP's ``ExpirationDuration``.
-#[pyclass(module = "openpgp.types", name = "ExpirationDuration", from_py_object)]
+#[pyclass(module = "openpgp.types", from_py_object)]
 #[derive(Clone, PartialEq, Eq)]
-pub(crate) struct PyExpirationDuration {
+pub(crate) struct ExpirationDuration {
     pub(crate) inner: PgpExpirationDuration,
 }
 
@@ -38,7 +38,7 @@ fn non_zero_duration(value: u32) -> PyResult<NonZero<u32>> {
 }
 
 #[pymethods]
-impl PyExpirationDuration {
+impl ExpirationDuration {
     #[staticmethod]
     fn no_expiration() -> Self {
         Self {
@@ -92,14 +92,14 @@ impl PyExpirationDuration {
 }
 
 /// An OpenPGP timestamp backed by rPGP's ``Timestamp``.
-#[pyclass(module = "openpgp.types", name = "Timestamp", from_py_object)]
+#[pyclass(module = "openpgp.types", from_py_object)]
 #[derive(Clone, PartialEq, Eq)]
-pub(crate) struct PyTimestamp {
+pub(crate) struct Timestamp {
     pub(crate) inner: PgpTimestamp,
 }
 
 #[pymethods]
-impl PyTimestamp {
+impl Timestamp {
     #[staticmethod]
     fn now() -> Self {
         Self {
@@ -147,14 +147,14 @@ impl PyTimestamp {
 }
 
 /// OpenPGP key-packet version backed by rPGP's ``KeyVersion``.
-#[pyclass(module = "openpgp.types", name = "KeyVersion", skip_from_py_object)]
+#[pyclass(module = "openpgp.types", skip_from_py_object)]
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) struct PyKeyVersion {
+pub(crate) struct KeyVersion {
     pub(crate) inner: PgpKeyVersion,
 }
 
 #[pymethods]
-impl PyKeyVersion {
+impl KeyVersion {
     #[new]
     fn new(value: u8) -> Self {
         Self {
@@ -236,14 +236,14 @@ impl PyKeyVersion {
 }
 
 /// PKESK packet version backed by rPGP's ``PkeskVersion``.
-#[pyclass(module = "openpgp.types", name = "PkeskVersion", skip_from_py_object)]
+#[pyclass(module = "openpgp.types", skip_from_py_object)]
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) struct PyPkeskVersion {
+pub(crate) struct PkeskVersion {
     pub(crate) inner: PgpPkeskVersion,
 }
 
 #[pymethods]
-impl PyPkeskVersion {
+impl PkeskVersion {
     #[new]
     fn new(value: u8) -> Self {
         Self {
@@ -290,14 +290,14 @@ impl PyPkeskVersion {
 }
 
 /// SKESK packet version backed by rPGP's ``SkeskVersion``.
-#[pyclass(module = "openpgp.types", name = "SkeskVersion", skip_from_py_object)]
+#[pyclass(module = "openpgp.types", skip_from_py_object)]
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) struct PySkeskVersion {
+pub(crate) struct SkeskVersion {
     pub(crate) inner: PgpSkeskVersion,
 }
 
 #[pymethods]
-impl PySkeskVersion {
+impl SkeskVersion {
     #[new]
     fn new(value: u8) -> Self {
         Self {
@@ -352,24 +352,24 @@ impl PySkeskVersion {
 }
 
 /// A versioned OpenPGP fingerprint backed by rPGP's ``Fingerprint``.
-#[pyclass(module = "openpgp.types", name = "Fingerprint", from_py_object)]
+#[pyclass(module = "openpgp.types", from_py_object)]
 #[derive(Clone, PartialEq, Eq)]
-pub(crate) struct PyFingerprint {
+pub(crate) struct Fingerprint {
     pub(crate) inner: PgpFingerprint,
 }
 
 #[pymethods]
-impl PyFingerprint {
+impl Fingerprint {
     #[new]
-    fn new(version: PyRef<'_, PyKeyVersion>, value: &[u8]) -> PyResult<Self> {
+    fn new(version: PyRef<'_, KeyVersion>, value: &[u8]) -> PyResult<Self> {
         Ok(Self {
             inner: PgpFingerprint::new(version.inner, value).map_err(to_py_err)?,
         })
     }
 
     #[getter]
-    fn version(&self) -> Option<PyKeyVersion> {
-        self.inner.version().map(|inner| PyKeyVersion { inner })
+    fn version(&self) -> Option<KeyVersion> {
+        self.inner.version().map(|inner| KeyVersion { inner })
     }
 
     fn as_bytes(&self, py: Python<'_>) -> Py<PyBytes> {
@@ -402,14 +402,14 @@ impl PyFingerprint {
 }
 
 /// A legacy eight-byte OpenPGP key ID backed by rPGP's ``KeyId``.
-#[pyclass(module = "openpgp.types", name = "KeyId", skip_from_py_object)]
+#[pyclass(module = "openpgp.types", skip_from_py_object)]
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) struct PyKeyId {
+pub(crate) struct KeyId {
     pub(crate) inner: PgpKeyId,
 }
 
 #[pymethods]
-impl PyKeyId {
+impl KeyId {
     #[new]
     fn new(value: &[u8]) -> PyResult<Self> {
         let value: [u8; 8] = value
@@ -458,14 +458,14 @@ impl PyKeyId {
 }
 
 /// An OpenPGP multiprecision integer backed by rPGP's ``Mpi``.
-#[pyclass(module = "openpgp.types", name = "Mpi", from_py_object)]
+#[pyclass(module = "openpgp.types", from_py_object)]
 #[derive(Clone, PartialEq, Eq)]
-pub(crate) struct PyMpi {
+pub(crate) struct Mpi {
     inner: PgpMpi,
 }
 
 #[pymethods]
-impl PyMpi {
+impl Mpi {
     #[staticmethod]
     fn from_slice(value: &[u8]) -> Self {
         Self {
@@ -514,14 +514,14 @@ impl PyMpi {
 }
 
 /// OpenPGP packet length backed by rPGP's ``PacketLength``.
-#[pyclass(module = "openpgp.types", name = "PacketLength", from_py_object)]
+#[pyclass(module = "openpgp.types", from_py_object)]
 #[derive(Clone, PartialEq, Eq)]
-pub(crate) struct PyPacketLength {
+pub(crate) struct PacketLength {
     pub(crate) inner: PgpPacketLength,
 }
 
 #[pymethods]
-impl PyPacketLength {
+impl PacketLength {
     #[staticmethod]
     fn fixed(length: u32) -> Self {
         Self {
@@ -600,14 +600,14 @@ impl PyPacketLength {
 }
 
 /// OpenPGP packet tag backed by rPGP's ``Tag``.
-#[pyclass(module = "openpgp.types", name = "Tag", skip_from_py_object)]
+#[pyclass(module = "openpgp.types", skip_from_py_object)]
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) struct PyTag {
+pub(crate) struct Tag {
     pub(crate) inner: PgpTag,
 }
 
 #[pymethods]
-impl PyTag {
+impl Tag {
     #[new]
     fn new(value: u8) -> Self {
         Self {
@@ -792,7 +792,7 @@ impl FromPyObject<'_, '_> for TimestampInput {
     type Error = PyErr;
 
     fn extract(object: Borrowed<'_, '_, PyAny>) -> Result<Self, Self::Error> {
-        if let Ok(timestamp) = object.extract::<PyRef<'_, PyTimestamp>>() {
+        if let Ok(timestamp) = object.extract::<PyRef<'_, Timestamp>>() {
             return Ok(Self(timestamp.inner));
         }
         Ok(Self(PgpTimestamp::from_secs(object.extract()?)))
@@ -806,7 +806,7 @@ impl FromPyObject<'_, '_> for KeyVersionInput {
     type Error = PyErr;
 
     fn extract(object: Borrowed<'_, '_, PyAny>) -> Result<Self, Self::Error> {
-        if let Ok(version) = object.extract::<PyRef<'_, PyKeyVersion>>() {
+        if let Ok(version) = object.extract::<PyRef<'_, KeyVersion>>() {
             return Ok(Self(version.inner));
         }
         Ok(Self(PgpKeyVersion::from(object.extract::<u8>()?)))
@@ -814,18 +814,14 @@ impl FromPyObject<'_, '_> for KeyVersionInput {
 }
 
 /// Designated-revoker class backed by rPGP's ``RevocationKeyClass``.
-#[pyclass(
-    module = "openpgp.types",
-    name = "RevocationKeyClass",
-    skip_from_py_object
-)]
+#[pyclass(module = "openpgp.types", skip_from_py_object)]
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) struct PyRevocationKeyClass {
+pub(crate) struct RevocationKeyClass {
     pub(crate) inner: PgpRevocationKeyClass,
 }
 
 #[pymethods]
-impl PyRevocationKeyClass {
+impl RevocationKeyClass {
     #[classattr]
     #[pyo3(name = "Default")]
     fn default_class() -> Self {

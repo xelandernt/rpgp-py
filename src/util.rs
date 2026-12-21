@@ -13,15 +13,15 @@ fn sign_message_with_signers(
     signers: &[SecretSigner],
     passwords: Vec<Password>,
     file_name: &str,
-    hash_algorithm: HashAlgorithm,
+    hash_algorithm: PgpHashAlgorithm,
 ) -> PyResult<String> {
     let mut builder =
-        MessageBuilder::from_reader(file_name.to_string(), Cursor::new(data.to_vec()));
+        PgpMessageBuilder::from_reader(file_name.to_string(), Cursor::new(data.to_vec()));
     for (signer, password) in signers.iter().zip(passwords) {
         signer.apply_message_signature(&mut builder, password, hash_algorithm);
     }
     builder
-        .to_armored_string(rand::thread_rng(), ArmorOptions::default())
+        .to_armored_string(rand::thread_rng(), PgpArmorOptions::default())
         .map_err(to_py_err)
 }
 
@@ -29,12 +29,12 @@ fn sign_cleartext_with_signers(
     text: &str,
     signers: &[SecretSigner],
     passwords: Vec<Password>,
-    hash_algorithm: HashAlgorithm,
+    hash_algorithm: PgpHashAlgorithm,
 ) -> PyResult<String> {
     let signers = signers.iter().cloned().zip(passwords).collect::<Vec<_>>();
     let message = cleartext_signed_message_from_signers(text, &signers, hash_algorithm)?;
     message
-        .to_armored_string(ArmorOptions::default())
+        .to_armored_string(PgpArmorOptions::default())
         .map_err(to_py_err)
 }
 
@@ -42,7 +42,7 @@ fn sign_cleartext_with_signers(
 ///
 /// ``hash_algorithm`` controls the digest used for the signature packet.
 #[pyfunction]
-#[pyo3(signature = (data, signer, password=None, file_name="", hash_algorithm=HashAlgorithmInput(HashAlgorithm::Sha256)))]
+#[pyo3(signature = (data, signer, password=None, file_name="", hash_algorithm=HashAlgorithmInput(PgpHashAlgorithm::Sha256)))]
 pub(crate) fn sign_message(
     py: Python<'_>,
     data: &[u8],
@@ -62,7 +62,7 @@ pub(crate) fn sign_message(
 /// ``signers`` must contain at least one secret key. When ``passwords`` is provided, it must have
 /// the same length as ``signers`` and each entry unlocks the corresponding key.
 #[pyfunction]
-#[pyo3(signature = (data, signers, passwords=None, file_name="", hash_algorithm=HashAlgorithmInput(HashAlgorithm::Sha256)))]
+#[pyo3(signature = (data, signers, passwords=None, file_name="", hash_algorithm=HashAlgorithmInput(PgpHashAlgorithm::Sha256)))]
 pub(crate) fn sign_message_many(
     py: Python<'_>,
     data: &[u8],
@@ -80,7 +80,7 @@ pub(crate) fn sign_message_many(
 ///
 /// ``hash_algorithm`` controls the digest used for every signature packet.
 #[pyfunction]
-#[pyo3(signature = (text, signer, password=None, hash_algorithm=HashAlgorithmInput(HashAlgorithm::Sha256)))]
+#[pyo3(signature = (text, signer, password=None, hash_algorithm=HashAlgorithmInput(PgpHashAlgorithm::Sha256)))]
 pub(crate) fn sign_cleartext_message(
     py: Python<'_>,
     text: &str,
@@ -99,7 +99,7 @@ pub(crate) fn sign_cleartext_message(
 /// ``signers`` must contain at least one secret key. When ``passwords`` is provided, it must have
 /// the same length as ``signers`` and each entry unlocks the corresponding key.
 #[pyfunction]
-#[pyo3(signature = (text, signers, passwords=None, hash_algorithm=HashAlgorithmInput(HashAlgorithm::Sha256)))]
+#[pyo3(signature = (text, signers, passwords=None, hash_algorithm=HashAlgorithmInput(PgpHashAlgorithm::Sha256)))]
 pub(crate) fn sign_cleartext_message_many(
     py: Python<'_>,
     text: &str,
@@ -116,7 +116,7 @@ pub(crate) fn encrypt_session_key_to_recipient_inner(
     session_key: &[u8],
     recipient: &PublicRecipient,
     version: EncryptionVersion,
-    symmetric_algorithm: SymmetricKeyAlgorithm,
+    symmetric_algorithm: PgpSymmetricKeyAlgorithm,
     anonymous_recipient: bool,
 ) -> PyResult<PgpPublicKeyEncryptedSessionKey> {
     let session_key = raw_session_key_from_bytes(session_key, symmetric_algorithm)?;
@@ -132,8 +132,8 @@ pub(crate) fn encrypt_session_key_with_password_inner(
     session_key: &[u8],
     password: &str,
     version: EncryptionVersion,
-    symmetric_algorithm: SymmetricKeyAlgorithm,
-    aead_algorithm: AeadAlgorithm,
+    symmetric_algorithm: PgpSymmetricKeyAlgorithm,
+    aead_algorithm: PgpAeadAlgorithm,
 ) -> PyResult<PgpSymKeyEncryptedSessionKey> {
     let session_key = raw_session_key_from_bytes(session_key, symmetric_algorithm)?;
     let password = Password::from(password);
@@ -163,7 +163,7 @@ pub(crate) fn encrypt_session_key_with_password_inner(
     session_key,
     recipient,
     version="seipd-v2",
-    symmetric_algorithm=SymmetricKeyAlgorithmInput(SymmetricKeyAlgorithm::AES256),
+    symmetric_algorithm=SymmetricKeyAlgorithmInput(PgpSymmetricKeyAlgorithm::AES256),
     anonymous_recipient=false,
 ))]
 pub(crate) fn encrypt_session_key_to_recipient(
@@ -193,8 +193,8 @@ pub(crate) fn encrypt_session_key_to_recipient(
     session_key,
     password,
     version="seipd-v2",
-    symmetric_algorithm=SymmetricKeyAlgorithmInput(SymmetricKeyAlgorithm::AES256),
-    aead_algorithm=AeadAlgorithmInput(AeadAlgorithm::Ocb),
+    symmetric_algorithm=SymmetricKeyAlgorithmInput(PgpSymmetricKeyAlgorithm::AES256),
+    aead_algorithm=AeadAlgorithmInput(PgpAeadAlgorithm::Ocb),
 ))]
 pub(crate) fn encrypt_session_key_with_password(
     session_key: &[u8],
@@ -223,8 +223,8 @@ pub(crate) fn encrypt_session_key_with_password(
     recipient,
     file_name="",
     version="seipd-v2",
-    symmetric_algorithm=SymmetricKeyAlgorithmInput(SymmetricKeyAlgorithm::AES256),
-    aead_algorithm=AeadAlgorithmInput(AeadAlgorithm::Ocb),
+    symmetric_algorithm=SymmetricKeyAlgorithmInput(PgpSymmetricKeyAlgorithm::AES256),
+    aead_algorithm=AeadAlgorithmInput(PgpAeadAlgorithm::Ocb),
     compression=None,
     session_key=None,
     anonymous_recipient=false,
@@ -251,7 +251,7 @@ pub(crate) fn encrypt_message_to_recipient_bytes(
     match version {
         EncryptionVersion::SeipdV1 => {
             let mut builder =
-                MessageBuilder::from_reader(file_name.to_string(), Cursor::new(data.to_vec()))
+                PgpMessageBuilder::from_reader(file_name.to_string(), Cursor::new(data.to_vec()))
                     .seipd_v1(rand::thread_rng(), symmetric_algorithm);
             if let Some(compression) = compression {
                 builder.compression(compression);
@@ -269,12 +269,12 @@ pub(crate) fn encrypt_message_to_recipient_bytes(
         }
         EncryptionVersion::SeipdV2 => {
             let mut builder =
-                MessageBuilder::from_reader(file_name.to_string(), Cursor::new(data.to_vec()))
+                PgpMessageBuilder::from_reader(file_name.to_string(), Cursor::new(data.to_vec()))
                     .seipd_v2(
                         rand::thread_rng(),
                         symmetric_algorithm,
                         aead_algorithm,
-                        ChunkSize::default(),
+                        PgpChunkSize::default(),
                     );
             if let Some(compression) = compression {
                 builder.compression(compression);
@@ -300,8 +300,8 @@ pub(crate) fn encrypt_message_to_recipient_bytes(
     recipient,
     file_name="",
     version="seipd-v2",
-    symmetric_algorithm=SymmetricKeyAlgorithmInput(SymmetricKeyAlgorithm::AES256),
-    aead_algorithm=AeadAlgorithmInput(AeadAlgorithm::Ocb),
+    symmetric_algorithm=SymmetricKeyAlgorithmInput(PgpSymmetricKeyAlgorithm::AES256),
+    aead_algorithm=AeadAlgorithmInput(PgpAeadAlgorithm::Ocb),
     compression=None,
     session_key=None,
     anonymous_recipient=false,
@@ -328,7 +328,7 @@ pub(crate) fn encrypt_message_to_recipient(
     match version {
         EncryptionVersion::SeipdV1 => {
             let mut builder =
-                MessageBuilder::from_reader(file_name.to_string(), Cursor::new(data.to_vec()))
+                PgpMessageBuilder::from_reader(file_name.to_string(), Cursor::new(data.to_vec()))
                     .seipd_v1(rand::thread_rng(), symmetric_algorithm);
             if let Some(compression) = compression {
                 builder.compression(compression);
@@ -343,17 +343,17 @@ pub(crate) fn encrypt_message_to_recipient(
             }
             recipient.encrypt_to_message_builder_v1(&mut builder, anonymous_recipient)?;
             builder
-                .to_armored_string(rand::thread_rng(), ArmorOptions::default())
+                .to_armored_string(rand::thread_rng(), PgpArmorOptions::default())
                 .map_err(to_py_err)
         }
         EncryptionVersion::SeipdV2 => {
             let mut builder =
-                MessageBuilder::from_reader(file_name.to_string(), Cursor::new(data.to_vec()))
+                PgpMessageBuilder::from_reader(file_name.to_string(), Cursor::new(data.to_vec()))
                     .seipd_v2(
                         rand::thread_rng(),
                         symmetric_algorithm,
                         aead_algorithm,
-                        ChunkSize::default(),
+                        PgpChunkSize::default(),
                     );
             if let Some(compression) = compression {
                 builder.compression(compression);
@@ -368,7 +368,7 @@ pub(crate) fn encrypt_message_to_recipient(
             }
             recipient.encrypt_to_message_builder_v2(&mut builder, anonymous_recipient)?;
             builder
-                .to_armored_string(rand::thread_rng(), ArmorOptions::default())
+                .to_armored_string(rand::thread_rng(), PgpArmorOptions::default())
                 .map_err(to_py_err)
         }
     }
@@ -384,8 +384,8 @@ pub(crate) fn encrypt_message_to_recipient(
     recipients,
     file_name="",
     version="seipd-v2",
-    symmetric_algorithm=SymmetricKeyAlgorithmInput(SymmetricKeyAlgorithm::AES256),
-    aead_algorithm=AeadAlgorithmInput(AeadAlgorithm::Ocb),
+    symmetric_algorithm=SymmetricKeyAlgorithmInput(PgpSymmetricKeyAlgorithm::AES256),
+    aead_algorithm=AeadAlgorithmInput(PgpAeadAlgorithm::Ocb),
     compression=None,
     session_key=None,
     anonymous_recipient=false,
@@ -412,7 +412,7 @@ pub(crate) fn encrypt_message_to_recipients_bytes(
     match version {
         EncryptionVersion::SeipdV1 => {
             let mut builder =
-                MessageBuilder::from_reader(file_name.to_string(), Cursor::new(data.to_vec()))
+                PgpMessageBuilder::from_reader(file_name.to_string(), Cursor::new(data.to_vec()))
                     .seipd_v1(rand::thread_rng(), symmetric_algorithm);
             if let Some(compression) = compression {
                 builder.compression(compression);
@@ -432,12 +432,12 @@ pub(crate) fn encrypt_message_to_recipients_bytes(
         }
         EncryptionVersion::SeipdV2 => {
             let mut builder =
-                MessageBuilder::from_reader(file_name.to_string(), Cursor::new(data.to_vec()))
+                PgpMessageBuilder::from_reader(file_name.to_string(), Cursor::new(data.to_vec()))
                     .seipd_v2(
                         rand::thread_rng(),
                         symmetric_algorithm,
                         aead_algorithm,
-                        ChunkSize::default(),
+                        PgpChunkSize::default(),
                     );
             if let Some(compression) = compression {
                 builder.compression(compression);
@@ -468,8 +468,8 @@ pub(crate) fn encrypt_message_to_recipients_bytes(
     recipients,
     file_name="",
     version="seipd-v2",
-    symmetric_algorithm=SymmetricKeyAlgorithmInput(SymmetricKeyAlgorithm::AES256),
-    aead_algorithm=AeadAlgorithmInput(AeadAlgorithm::Ocb),
+    symmetric_algorithm=SymmetricKeyAlgorithmInput(PgpSymmetricKeyAlgorithm::AES256),
+    aead_algorithm=AeadAlgorithmInput(PgpAeadAlgorithm::Ocb),
     compression=None,
     session_key=None,
     anonymous_recipient=false,
@@ -496,7 +496,7 @@ pub(crate) fn encrypt_message_to_recipients(
     match version {
         EncryptionVersion::SeipdV1 => {
             let mut builder =
-                MessageBuilder::from_reader(file_name.to_string(), Cursor::new(data.to_vec()))
+                PgpMessageBuilder::from_reader(file_name.to_string(), Cursor::new(data.to_vec()))
                     .seipd_v1(rand::thread_rng(), symmetric_algorithm);
             if let Some(compression) = compression {
                 builder.compression(compression);
@@ -513,17 +513,17 @@ pub(crate) fn encrypt_message_to_recipients(
                 recipient.encrypt_to_message_builder_v1(&mut builder, anonymous_recipient)?;
             }
             builder
-                .to_armored_string(rand::thread_rng(), ArmorOptions::default())
+                .to_armored_string(rand::thread_rng(), PgpArmorOptions::default())
                 .map_err(to_py_err)
         }
         EncryptionVersion::SeipdV2 => {
             let mut builder =
-                MessageBuilder::from_reader(file_name.to_string(), Cursor::new(data.to_vec()))
+                PgpMessageBuilder::from_reader(file_name.to_string(), Cursor::new(data.to_vec()))
                     .seipd_v2(
                         rand::thread_rng(),
                         symmetric_algorithm,
                         aead_algorithm,
-                        ChunkSize::default(),
+                        PgpChunkSize::default(),
                     );
             if let Some(compression) = compression {
                 builder.compression(compression);
@@ -540,7 +540,7 @@ pub(crate) fn encrypt_message_to_recipients(
                 recipient.encrypt_to_message_builder_v2(&mut builder, anonymous_recipient)?;
             }
             builder
-                .to_armored_string(rand::thread_rng(), ArmorOptions::default())
+                .to_armored_string(rand::thread_rng(), PgpArmorOptions::default())
                 .map_err(to_py_err)
         }
     }
@@ -553,8 +553,8 @@ pub(crate) fn encrypt_message_to_recipients(
     password,
     file_name="",
     version="seipd-v2",
-    symmetric_algorithm=SymmetricKeyAlgorithmInput(SymmetricKeyAlgorithm::AES256),
-    aead_algorithm=AeadAlgorithmInput(AeadAlgorithm::Ocb),
+    symmetric_algorithm=SymmetricKeyAlgorithmInput(PgpSymmetricKeyAlgorithm::AES256),
+    aead_algorithm=AeadAlgorithmInput(PgpAeadAlgorithm::Ocb),
     compression=None,
     session_key=None,
 ))]
@@ -578,7 +578,7 @@ pub(crate) fn encrypt_message_with_password_bytes(
     match version {
         EncryptionVersion::SeipdV1 => {
             let mut builder =
-                MessageBuilder::from_reader(file_name.to_string(), Cursor::new(data.to_vec()))
+                PgpMessageBuilder::from_reader(file_name.to_string(), Cursor::new(data.to_vec()))
                     .seipd_v1(rand::thread_rng(), symmetric_algorithm);
             if let Some(compression) = compression {
                 builder.compression(compression);
@@ -598,12 +598,12 @@ pub(crate) fn encrypt_message_with_password_bytes(
         }
         EncryptionVersion::SeipdV2 => {
             let mut builder =
-                MessageBuilder::from_reader(file_name.to_string(), Cursor::new(data.to_vec()))
+                PgpMessageBuilder::from_reader(file_name.to_string(), Cursor::new(data.to_vec()))
                     .seipd_v2(
                         rand::thread_rng(),
                         symmetric_algorithm,
                         aead_algorithm,
-                        ChunkSize::default(),
+                        PgpChunkSize::default(),
                     );
             if let Some(compression) = compression {
                 builder.compression(compression);
@@ -635,8 +635,8 @@ pub(crate) fn encrypt_message_with_password_bytes(
     password,
     file_name="",
     version="seipd-v2",
-    symmetric_algorithm=SymmetricKeyAlgorithmInput(SymmetricKeyAlgorithm::AES256),
-    aead_algorithm=AeadAlgorithmInput(AeadAlgorithm::Ocb),
+    symmetric_algorithm=SymmetricKeyAlgorithmInput(PgpSymmetricKeyAlgorithm::AES256),
+    aead_algorithm=AeadAlgorithmInput(PgpAeadAlgorithm::Ocb),
     compression=None,
     session_key=None,
 ))]
@@ -660,7 +660,7 @@ pub(crate) fn encrypt_message_with_password(
     match version {
         EncryptionVersion::SeipdV1 => {
             let mut builder =
-                MessageBuilder::from_reader(file_name.to_string(), Cursor::new(data.to_vec()))
+                PgpMessageBuilder::from_reader(file_name.to_string(), Cursor::new(data.to_vec()))
                     .seipd_v1(rand::thread_rng(), symmetric_algorithm);
             if let Some(compression) = compression {
                 builder.compression(compression);
@@ -677,17 +677,17 @@ pub(crate) fn encrypt_message_with_password(
                 .encrypt_with_password(PgpStringToKey::new_default(rand::thread_rng()), &password)
                 .map_err(to_py_err)?;
             builder
-                .to_armored_string(rand::thread_rng(), ArmorOptions::default())
+                .to_armored_string(rand::thread_rng(), PgpArmorOptions::default())
                 .map_err(to_py_err)
         }
         EncryptionVersion::SeipdV2 => {
             let mut builder =
-                MessageBuilder::from_reader(file_name.to_string(), Cursor::new(data.to_vec()))
+                PgpMessageBuilder::from_reader(file_name.to_string(), Cursor::new(data.to_vec()))
                     .seipd_v2(
                         rand::thread_rng(),
                         symmetric_algorithm,
                         aead_algorithm,
-                        ChunkSize::default(),
+                        PgpChunkSize::default(),
                     );
             if let Some(compression) = compression {
                 builder.compression(compression);
@@ -708,7 +708,7 @@ pub(crate) fn encrypt_message_with_password(
                 )
                 .map_err(to_py_err)?;
             builder
-                .to_armored_string(rand::thread_rng(), ArmorOptions::default())
+                .to_armored_string(rand::thread_rng(), PgpArmorOptions::default())
                 .map_err(to_py_err)
         }
     }

@@ -13,10 +13,10 @@ use pyo3::{basic::CompareOp, prelude::*, types::PyAny};
 
 use crate::{
     conversions::{eq_richcmp, py_hash},
-    crypto::{PyCompressionAlgorithm, PyHashAlgorithm, PyPublicKeyAlgorithm},
+    crypto::{CompressionAlgorithm, HashAlgorithm, PublicKeyAlgorithm},
     info::UserAttribute,
     packet::{
-        PySignatureType,
+        SignatureType,
         encrypted::{
             PublicKeyEncryptedSessionKey, SymKeyEncryptedSessionKey,
             encrypted_data_packet_from_packet, encrypted_data_packet_object,
@@ -29,7 +29,7 @@ use crate::{
     },
     serialization::serialize_packet_with_header,
     to_py_err,
-    types::{PacketHeaderVersionInput, PyPacketHeaderVersion, PyPacketLength, PyTag},
+    types::{PacketHeaderVersion, PacketHeaderVersionInput, PacketLength, Tag},
 };
 
 fn packet_kind(packet: &PgpPacket) -> &'static str {
@@ -92,13 +92,13 @@ pub(crate) struct CompressedData {
 #[pymethods]
 impl CompressedData {
     #[getter]
-    fn compression_algorithm(&self) -> PyResult<PyCompressionAlgorithm> {
+    fn compression_algorithm(&self) -> PyResult<CompressionAlgorithm> {
         let body = self.inner.to_bytes().map_err(to_py_err)?;
         let algorithm = body
             .first()
             .copied()
             .ok_or_else(|| to_py_err("compressed-data packet has an empty body"))?;
-        Ok(PyCompressionAlgorithm {
+        Ok(CompressionAlgorithm {
             inner: pgp::types::CompressionAlgorithm::from(algorithm),
         })
     }
@@ -192,22 +192,22 @@ impl OnePassSignature {
     }
 
     #[getter]
-    fn hash_algorithm(&self) -> PyHashAlgorithm {
-        PyHashAlgorithm {
+    fn hash_algorithm(&self) -> HashAlgorithm {
+        HashAlgorithm {
             inner: self.inner.hash_algorithm(),
         }
     }
 
     #[getter]
-    fn public_key_algorithm(&self) -> PyPublicKeyAlgorithm {
-        PyPublicKeyAlgorithm {
+    fn public_key_algorithm(&self) -> PublicKeyAlgorithm {
+        PublicKeyAlgorithm {
             inner: self.inner.public_key_algorithm(),
         }
     }
 
     #[getter]
-    fn typ(&self) -> PySignatureType {
-        PySignatureType {
+    fn typ(&self) -> SignatureType {
+        SignatureType {
             inner: self.inner.typ(),
         }
     }
@@ -288,24 +288,24 @@ impl PacketHeader {
 
     /// Return the packet-header framing.
     #[getter]
-    fn version(&self) -> PyPacketHeaderVersion {
-        PyPacketHeaderVersion {
+    fn version(&self) -> PacketHeaderVersion {
+        PacketHeaderVersion {
             inner: self.inner.version(),
         }
     }
 
     /// Return the packet tag.
     #[getter]
-    fn tag(&self) -> PyTag {
-        PyTag {
+    fn tag(&self) -> Tag {
+        Tag {
             inner: self.inner.tag(),
         }
     }
 
     /// Return the packet length.
     #[getter]
-    fn packet_length(&self) -> PyPacketLength {
-        PyPacketLength {
+    fn packet_length(&self) -> PacketLength {
+        PacketLength {
             inner: self.inner.packet_length(),
         }
     }

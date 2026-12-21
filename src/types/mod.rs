@@ -3,7 +3,7 @@ pub(crate) mod public_params;
 pub(crate) mod value_types;
 
 pub(crate) use key_params::{
-    PacketHeaderVersionInput, PyPacketHeaderVersion, PyS2kParams, PyStringToKey,
+    PacketHeaderVersion, PacketHeaderVersionInput, S2kParams, StringToKey,
 };
 pub(crate) use public_params::{
     DsaPublicKey, DsaPublicParams, EcdhPublicParams, EcdsaPublicParams, Ed448PublicParams,
@@ -13,7 +13,6 @@ pub(crate) use public_params::{
     SlhDsaShake256sPublicParams, UnknownPublicParams, X448PublicParams, X25519PublicParams,
 };
 pub(crate) use value_types::{
-    KeyVersionInput, PyExpirationDuration, PyFingerprint, PyKeyId, PyKeyVersion, PyMpi,
-    PyPacketLength, PyPkeskVersion, PyRevocationKeyClass, PySkeskVersion, PyTag, PyTimestamp,
-    TimestampInput,
+    ExpirationDuration, Fingerprint, KeyId, KeyVersion, KeyVersionInput, Mpi, PacketLength,
+    PkeskVersion, RevocationKeyClass, SkeskVersion, Tag, Timestamp, TimestampInput,
 };

@@ -1,5 +1,5 @@
 use crate::conversions::*;
-use crate::crypto::{PyAeadAlgorithm, PyChunkSize, PyPublicKeyAlgorithm, PySymmetricKeyAlgorithm};
+use crate::crypto::{AeadAlgorithm, ChunkSize, PublicKeyAlgorithm, SymmetricKeyAlgorithm};
 use crate::info::*;
 use crate::serialization::*;
 use crate::types::*;
@@ -15,37 +15,37 @@ pub(crate) struct PublicKeyEncryptedSessionKey {
 #[pymethods]
 impl PublicKeyEncryptedSessionKey {
     #[getter]
-    fn version(&self) -> PyPkeskVersion {
-        PyPkeskVersion {
+    fn version(&self) -> PkeskVersion {
+        PkeskVersion {
             inner: self.inner.version(),
         }
     }
 
     /// The recipient's public-key algorithm.
     #[getter]
-    fn algorithm(&self) -> PyResult<PyPublicKeyAlgorithm> {
+    fn algorithm(&self) -> PyResult<PublicKeyAlgorithm> {
         self.inner
             .algorithm()
-            .map(|inner| PyPublicKeyAlgorithm { inner })
+            .map(|inner| PublicKeyAlgorithm { inner })
             .map_err(to_py_err)
     }
 
     /// The recipient key ID of a v3 packet; the wildcard key ID marks an anonymous recipient.
     #[getter]
-    fn id(&self) -> PyResult<PyKeyId> {
+    fn id(&self) -> PyResult<KeyId> {
         self.inner
             .id()
-            .map(|inner| PyKeyId { inner: *inner })
+            .map(|inner| KeyId { inner: *inner })
             .map_err(to_py_err)
     }
 
     /// The recipient fingerprint of a v6 packet; ``None`` marks an anonymous recipient.
     #[getter]
-    fn fingerprint(&self) -> PyResult<Option<PyFingerprint>> {
+    fn fingerprint(&self) -> PyResult<Option<Fingerprint>> {
         self.inner
             .fingerprint()
             .map(|fingerprint| {
-                fingerprint.map(|inner| PyFingerprint {
+                fingerprint.map(|inner| Fingerprint {
                     inner: inner.clone(),
                 })
             })
@@ -110,33 +110,33 @@ pub(crate) fn skesk_aead_iv(packet: &PgpSymKeyEncryptedSessionKey) -> Option<Vec
 #[pymethods]
 impl SymKeyEncryptedSessionKey {
     #[getter]
-    fn version(&self) -> PySkeskVersion {
-        PySkeskVersion {
+    fn version(&self) -> SkeskVersion {
+        SkeskVersion {
             inner: self.inner.version(),
         }
     }
 
     #[getter]
-    fn sym_algorithm(&self) -> Option<PySymmetricKeyAlgorithm> {
+    fn sym_algorithm(&self) -> Option<SymmetricKeyAlgorithm> {
         self.inner
             .sym_algorithm()
-            .map(|inner| PySymmetricKeyAlgorithm { inner })
+            .map(|inner| SymmetricKeyAlgorithm { inner })
     }
 
     #[getter]
-    fn aead_algorithm(&self) -> Option<PyAeadAlgorithm> {
+    fn aead_algorithm(&self) -> Option<AeadAlgorithm> {
         match &self.inner {
             PgpSymKeyEncryptedSessionKey::V5 { aead, .. }
-            | PgpSymKeyEncryptedSessionKey::V6 { aead, .. } => Some(PyAeadAlgorithm {
-                inner: AeadAlgorithm::from(aead),
+            | PgpSymKeyEncryptedSessionKey::V6 { aead, .. } => Some(AeadAlgorithm {
+                inner: PgpAeadAlgorithm::from(aead),
             }),
             _ => None,
         }
     }
 
     #[getter]
-    fn s2k(&self) -> Option<PyStringToKey> {
-        self.inner.s2k().map(|string_to_key| PyStringToKey {
+    fn s2k(&self) -> Option<StringToKey> {
+        self.inner.s2k().map(|string_to_key| StringToKey {
             inner: string_to_key.clone(),
         })
     }
@@ -176,9 +176,9 @@ impl SymKeyEncryptedSessionKey {
 pub(crate) struct EncryptedDataPacket {
     pub(crate) kind: String,
     pub(crate) version: Option<u8>,
-    pub(crate) symmetric_algorithm: Option<SymmetricKeyAlgorithm>,
-    pub(crate) aead_algorithm: Option<AeadAlgorithm>,
-    pub(crate) chunk_size: Option<ChunkSize>,
+    pub(crate) symmetric_algorithm: Option<PgpSymmetricKeyAlgorithm>,
+    pub(crate) aead_algorithm: Option<PgpAeadAlgorithm>,
+    pub(crate) chunk_size: Option<PgpChunkSize>,
     pub(crate) salt: Option<Vec<u8>>,
     pub(crate) iv: Option<Vec<u8>>,
     pub(crate) data: Vec<u8>,
@@ -251,7 +251,7 @@ pub(crate) fn encrypted_data_packet_from_packet(
             if body.len() < 4 {
                 return Err(to_py_err("invalid GnuPG AEAD packet body"));
             }
-            let aead = AeadAlgorithm::from(body[2]);
+            let aead = PgpAeadAlgorithm::from(body[2]);
             let iv_size = aead
                 .iv_size()
                 .ok_or_else(|| to_py_err("unsupported GnuPG AEAD algorithm"))?;
@@ -262,10 +262,10 @@ pub(crate) fn encrypted_data_packet_from_packet(
             Ok(EncryptedDataPacket {
                 kind: "gnupg-aead".to_string(),
                 version: Some(body[0]),
-                symmetric_algorithm: Some(SymmetricKeyAlgorithm::from(body[1])),
+                symmetric_algorithm: Some(PgpSymmetricKeyAlgorithm::from(body[1])),
                 aead_algorithm: Some(aead),
                 chunk_size: Some(
-                    ChunkSize::try_from(body[3])
+                    PgpChunkSize::try_from(body[3])
                         .map_err(|_| to_py_err("invalid GnuPG AEAD packet body"))?,
                 ),
                 salt: None,
@@ -356,7 +356,7 @@ pub(crate) fn plain_session_key_from_message_source(
     source: &[u8],
     headers: &Option<Headers>,
     session_key: &[u8],
-    symmetric_algorithm: Option<SymmetricKeyAlgorithm>,
+    symmetric_algorithm: Option<PgpSymmetricKeyAlgorithm>,
 ) -> PyResult<PgpPlainSessionKey> {
     let (_, _, encrypted_data_packet) = top_level_encryption_packets_from_source(source, headers)?;
 
@@ -408,19 +408,19 @@ impl EncryptedDataPacket {
     }
 
     #[getter]
-    fn symmetric_algorithm(&self) -> Option<PySymmetricKeyAlgorithm> {
+    fn symmetric_algorithm(&self) -> Option<SymmetricKeyAlgorithm> {
         self.symmetric_algorithm
-            .map(|inner| PySymmetricKeyAlgorithm { inner })
+            .map(|inner| SymmetricKeyAlgorithm { inner })
     }
 
     #[getter]
-    fn aead_algorithm(&self) -> Option<PyAeadAlgorithm> {
-        self.aead_algorithm.map(|inner| PyAeadAlgorithm { inner })
+    fn aead_algorithm(&self) -> Option<AeadAlgorithm> {
+        self.aead_algorithm.map(|inner| AeadAlgorithm { inner })
     }
 
     #[getter]
-    fn chunk_size(&self) -> Option<PyChunkSize> {
-        self.chunk_size.map(|inner| PyChunkSize { inner })
+    fn chunk_size(&self) -> Option<ChunkSize> {
+        self.chunk_size.map(|inner| ChunkSize { inner })
     }
 
     #[getter]

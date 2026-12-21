@@ -10,12 +10,14 @@ use pgp::{
         EncryptionSeipdV1, EncryptionSeipdV2, MessageBuilder as PgpMessageBuilder,
     },
     crypto::{
-        aead::{AeadAlgorithm, ChunkSize},
-        hash::HashAlgorithm,
-        sym::SymmetricKeyAlgorithm,
+        aead::{AeadAlgorithm as PgpAeadAlgorithm, ChunkSize as PgpChunkSize},
+        hash::HashAlgorithm as PgpHashAlgorithm,
+        sym::SymmetricKeyAlgorithm as PgpSymmetricKeyAlgorithm,
     },
-    packet::DataMode,
-    types::{CompressionAlgorithm, Password, StringToKey as PgpStringToKey},
+    packet::DataMode as PgpDataMode,
+    types::{
+        CompressionAlgorithm as PgpCompressionAlgorithm, Password, StringToKey as PgpStringToKey,
+    },
 };
 use pyo3::{
     prelude::*,
@@ -33,22 +35,18 @@ use crate::{
     },
     serialization::raw_session_key_from_bytes,
     to_py_err,
-    types::PyStringToKey,
+    types::StringToKey,
 };
 
-#[pyclass(
-    module = "openpgp.composed",
-    name = "ArmorOptions",
-    skip_from_py_object
-)]
+#[pyclass(module = "openpgp.composed", skip_from_py_object)]
 #[derive(Clone)]
-pub(crate) struct PyArmorOptions {
+pub(crate) struct ArmorOptions {
     pub(crate) headers: Option<Headers>,
     pub(crate) include_checksum: bool,
 }
 
 #[pymethods]
-impl PyArmorOptions {
+impl ArmorOptions {
     #[new]
     #[pyo3(signature = (headers=None, include_checksum=true))]
     fn new(headers: Option<Headers>, include_checksum: bool) -> Self {
@@ -97,7 +95,7 @@ struct RecipientEncryptionConfig {
 struct SignatureConfig {
     signer: SecretSigner,
     password: String,
-    hash_algorithm: HashAlgorithm,
+    hash_algorithm: PgpHashAlgorithm,
 }
 
 enum MessageBuilderSource {
@@ -110,15 +108,15 @@ enum MessageBuilderSource {
 enum EncryptionConfig {
     Plaintext,
     SeipdV1 {
-        symmetric_algorithm: SymmetricKeyAlgorithm,
+        symmetric_algorithm: PgpSymmetricKeyAlgorithm,
         session_key: Vec<u8>,
         recipients: Vec<RecipientEncryptionConfig>,
         passwords: Vec<PasswordEncryptionConfig>,
     },
     SeipdV2 {
-        symmetric_algorithm: SymmetricKeyAlgorithm,
-        aead_algorithm: AeadAlgorithm,
-        chunk_size: ChunkSize,
+        symmetric_algorithm: PgpSymmetricKeyAlgorithm,
+        aead_algorithm: PgpAeadAlgorithm,
+        chunk_size: PgpChunkSize,
         session_key: Vec<u8>,
         recipients: Vec<RecipientEncryptionConfig>,
         passwords: Vec<PasswordEncryptionConfig>,
@@ -139,7 +137,7 @@ enum MessageBuilderSignatureType {
 
 struct MessageBuilderConfig {
     source: MessageBuilderSource,
-    compression: Option<CompressionAlgorithm>,
+    compression: Option<PgpCompressionAlgorithm>,
     partial_chunk_size: u32,
     data_mode: MessageBuilderDataMode,
     signature_type: MessageBuilderSignatureType,
@@ -177,10 +175,10 @@ impl MessageBuilderConfig {
     }
 }
 
-fn message_builder_data_mode(mode: DataMode) -> PyResult<MessageBuilderDataMode> {
+fn message_builder_data_mode(mode: PgpDataMode) -> PyResult<MessageBuilderDataMode> {
     match mode {
-        DataMode::Binary => Ok(MessageBuilderDataMode::Binary),
-        DataMode::Utf8 => Ok(MessageBuilderDataMode::Utf8),
+        PgpDataMode::Binary => Ok(MessageBuilderDataMode::Binary),
+        PgpDataMode::Utf8 => Ok(MessageBuilderDataMode::Utf8),
         _ => Err(to_py_err(
             "unsupported data mode; expected 'binary' or 'utf8'",
         )),
@@ -190,7 +188,7 @@ fn message_builder_data_mode(mode: DataMode) -> PyResult<MessageBuilderDataMode>
 fn apply_common_builder_options<R: Read, E: PgpEncryption>(
     builder: &mut PgpMessageBuilder<'_, R, E>,
     partial_chunk_size: u32,
-    compression: &Option<CompressionAlgorithm>,
+    compression: &Option<PgpCompressionAlgorithm>,
     data_mode: MessageBuilderDataMode,
     signature_type: MessageBuilderSignatureType,
 ) -> PyResult<()> {
@@ -202,8 +200,8 @@ fn apply_common_builder_options<R: Read, E: PgpEncryption>(
     }
     builder
         .data_mode(match data_mode {
-            MessageBuilderDataMode::Binary => DataMode::Binary,
-            MessageBuilderDataMode::Utf8 => DataMode::Utf8,
+            MessageBuilderDataMode::Binary => PgpDataMode::Binary,
+            MessageBuilderDataMode::Utf8 => PgpDataMode::Utf8,
         })
         .map_err(to_py_err)?;
     match signature_type {
@@ -814,12 +812,12 @@ fn build_armored_message(
     }
 }
 
-#[pyclass(module = "openpgp.composed", name = "MessageBuilder")]
-pub(crate) struct PyMessageBuilder {
+#[pyclass(module = "openpgp.composed")]
+pub(crate) struct MessageBuilder {
     state: Option<MessageBuilderConfig>,
 }
 
-impl PyMessageBuilder {
+impl MessageBuilder {
     fn config_mut(&mut self) -> PyResult<&mut MessageBuilderConfig> {
         self.state
             .as_mut()
@@ -834,7 +832,7 @@ impl PyMessageBuilder {
 }
 
 #[pymethods]
-impl PyMessageBuilder {
+impl MessageBuilder {
     #[staticmethod]
     fn from_bytes(name: &str, data: &[u8]) -> Self {
         Self {
@@ -994,7 +992,7 @@ impl PyMessageBuilder {
         }
     }
 
-    #[pyo3(signature = (key, password=None, hash_algorithm=HashAlgorithmInput(HashAlgorithm::Sha256)))]
+    #[pyo3(signature = (key, password=None, hash_algorithm=HashAlgorithmInput(PgpHashAlgorithm::Sha256)))]
     fn sign<'py>(
         mut slf: PyRefMut<'py, Self>,
         py: Python<'_>,
@@ -1055,7 +1053,7 @@ impl PyMessageBuilder {
 
     fn encrypt_with_password<'py>(
         mut slf: PyRefMut<'py, Self>,
-        s2k: PyRef<'_, PyStringToKey>,
+        s2k: PyRef<'_, StringToKey>,
         password: &str,
     ) -> PyResult<PyRefMut<'py, Self>> {
         let password_config = PasswordEncryptionConfig {
@@ -1089,7 +1087,7 @@ impl PyMessageBuilder {
     fn to_armored_string(
         mut slf: PyRefMut<'_, Self>,
         py: Python<'_>,
-        opts: Option<PyRef<'_, PyArmorOptions>>,
+        opts: Option<PyRef<'_, ArmorOptions>>,
     ) -> PyResult<String> {
         let config = slf.take_config()?;
         let (headers, include_checksum) = match opts {
@@ -1111,7 +1109,7 @@ impl PyMessageBuilder {
         mut slf: PyRefMut<'_, Self>,
         py: Python<'_>,
         writer: Py<PyAny>,
-        opts: Option<PyRef<'_, PyArmorOptions>>,
+        opts: Option<PyRef<'_, ArmorOptions>>,
     ) -> PyResult<()> {
         let config = slf.take_config()?;
         let (headers, include_checksum) = match opts {
@@ -1140,7 +1138,7 @@ impl PyMessageBuilder {
         mut slf: PyRefMut<'_, Self>,
         py: Python<'_>,
         path: PathBuf,
-        opts: Option<PyRef<'_, PyArmorOptions>>,
+        opts: Option<PyRef<'_, ArmorOptions>>,
     ) -> PyResult<()> {
         let config = slf.take_config()?;
         let (headers, include_checksum) = match opts {

@@ -8,7 +8,7 @@ pub(crate) use encrypted::{
     EncryptedDataPacket, GnupgAeadData, PublicKeyEncryptedSessionKey, SymEncryptedData,
     SymEncryptedProtectedData, SymKeyEncryptedSessionKey,
 };
-pub(crate) use enums::{PyDataMode, PySignatureType, PySignatureVersion};
+pub(crate) use enums::{DataMode, SignatureType, SignatureVersion};
 pub(crate) use key_packets::{PublicKey, PublicSubkey, SecretKey, SecretSubkey};
 pub(crate) use raw::{
     CompressedData, LiteralData, Marker, ModDetectionCode, OnePassSignature, Packet, PacketHeader,

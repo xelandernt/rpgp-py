@@ -2,16 +2,16 @@ use crate::composed::keys::*;
 use crate::conversions::*;
 use crate::info::*;
 use crate::packet::{
-    PyDataMode,
+    DataMode,
     encrypted::*,
     signatures::{Signature as PacketSignature, signature_packet_from_raw},
 };
 use crate::serialization::*;
-use crate::types::PyTimestamp;
+use crate::types::Timestamp;
 use crate::*;
 use pgp::{
     packet::{PublicKey as PgpPublicKey, PublicSubkey as PgpPublicSubkey, SubpacketData},
-    types::{Fingerprint, VerifyingKey},
+    types::{Fingerprint as PgpFingerprint, VerifyingKey},
 };
 use pyo3::types::PyAny;
 use rand::{CryptoRng, RngCore};
@@ -50,16 +50,16 @@ pub(crate) struct EncryptedMessage;
 #[pyclass(module = "openpgp.packet", skip_from_py_object)]
 #[derive(Clone)]
 pub(crate) struct LiteralDataHeader {
-    mode: DataMode,
+    mode: PgpDataMode,
     file_name: Vec<u8>,
-    created: Timestamp,
+    created: PgpTimestamp,
 }
 
 #[pymethods]
 impl LiteralDataHeader {
     #[getter]
-    fn mode(&self) -> PyDataMode {
-        PyDataMode { inner: self.mode }
+    fn mode(&self) -> DataMode {
+        DataMode { inner: self.mode }
     }
 
     #[getter]
@@ -68,8 +68,8 @@ impl LiteralDataHeader {
     }
 
     #[getter]
-    fn created(&self) -> PyTimestamp {
-        PyTimestamp {
+    fn created(&self) -> Timestamp {
+        Timestamp {
             inner: self.created,
         }
     }
@@ -178,7 +178,7 @@ impl RngCore for PythonCryptoRng<'_> {
 impl CryptoRng for PythonCryptoRng<'_> {}
 
 impl OwnedVerifier {
-    fn verify_signature_reader<R>(&self, signature: &Signature, data: R) -> PyResult<()>
+    fn verify_signature_reader<R>(&self, signature: &PgpSignature, data: R) -> PyResult<()>
     where
         R: Read,
     {
@@ -197,7 +197,7 @@ impl SelectedVerifier<'_> {
         }
     }
 
-    fn legacy_key_id(&self) -> KeyId {
+    fn legacy_key_id(&self) -> PgpKeyId {
         match self {
             Self::Primary(key) => key.legacy_key_id(),
             Self::Subkey(subkey) => subkey.legacy_key_id(),
@@ -211,7 +211,7 @@ impl SelectedVerifier<'_> {
         }
     }
 
-    fn verify_signature(&self, signature: &Signature, data: &[u8]) -> PyResult<()> {
+    fn verify_signature(&self, signature: &PgpSignature, data: &[u8]) -> PyResult<()> {
         match self {
             Self::Primary(key) => signature.verify(key, Cursor::new(data)).map_err(to_py_err),
             Self::Subkey(subkey) => signature
@@ -223,7 +223,7 @@ impl SelectedVerifier<'_> {
 
 fn verifier_for_issuer_fingerprint<'a>(
     certificate: &'a PgpSignedPublicKey,
-    issuer_fingerprint: &Fingerprint,
+    issuer_fingerprint: &PgpFingerprint,
 ) -> PyResult<SelectedVerifier<'a>> {
     if certificate.fingerprint() == *issuer_fingerprint {
         return Ok(SelectedVerifier::Primary(certificate));
@@ -246,7 +246,7 @@ fn verifier_for_issuer_fingerprint<'a>(
 
 fn verifier_for_issuer_key_id<'a>(
     certificate: &'a PgpSignedPublicKey,
-    issuer_key_id: &KeyId,
+    issuer_key_id: &PgpKeyId,
 ) -> PyResult<SelectedVerifier<'a>> {
     if certificate.legacy_key_id() == *issuer_key_id {
         return Ok(SelectedVerifier::Primary(certificate));
@@ -286,7 +286,7 @@ fn verifier_for_issuer_key_id<'a>(
 /// signature does not verify against the primary key.
 fn select_verifier_for_signature<'a>(
     certificate: &'a PgpSignedPublicKey,
-    signature: &Signature,
+    signature: &PgpSignature,
 ) -> PyResult<SelectedVerifier<'a>> {
     let Some(config) = signature.config() else {
         return Ok(SelectedVerifier::Primary(certificate));
@@ -389,7 +389,7 @@ pub(crate) fn decrypted_message_from_parsed(
 pub(crate) fn cleartext_signed_message_from_signers(
     text: &str,
     signers: &[(SecretSigner, Password)],
-    hash_algorithm: HashAlgorithm,
+    hash_algorithm: PgpHashAlgorithm,
 ) -> PyResult<PgpCleartextSignedMessage> {
     if signers.is_empty() {
         return Err(to_py_err("at least one signer is required"));
@@ -500,8 +500,8 @@ impl Message {
     }
 
     /// Return the literal data mode after automatic decompression, if a literal layer exists.
-    fn literal_mode(&self) -> PyResult<Option<PyDataMode>> {
-        Ok(literal_mode_from_source(&self.source)?.map(|inner| PyDataMode { inner }))
+    fn literal_mode(&self) -> PyResult<Option<DataMode>> {
+        Ok(literal_mode_from_source(&self.source)?.map(|inner| DataMode { inner }))
     }
 
     /// Return the literal file name octets after automatic decompression, if available.
@@ -734,7 +734,7 @@ pub(crate) struct DecryptedMessage {
     pub(crate) is_compressed: bool,
     pub(crate) is_literal: bool,
     pub(crate) payload: Vec<u8>,
-    pub(crate) literal_mode: Option<DataMode>,
+    pub(crate) literal_mode: Option<PgpDataMode>,
     pub(crate) literal_filename: Option<Vec<u8>>,
     pub(crate) signatures: Vec<DecryptedSignature>,
 }
@@ -818,8 +818,8 @@ impl DecryptedMessage {
     }
 
     /// The literal data mode after automatic decompression, if a literal layer exists.
-    fn literal_mode(&self) -> Option<PyDataMode> {
-        self.literal_mode.map(|inner| PyDataMode { inner })
+    fn literal_mode(&self) -> Option<DataMode> {
+        self.literal_mode.map(|inner| DataMode { inner })
     }
 
     /// The literal file name octets after automatic decompression, if available.
@@ -1127,7 +1127,7 @@ impl DetachedSignature {
     /// Serialize the detached signature as ASCII armor.
     fn to_armored(&self) -> PyResult<String> {
         self.inner
-            .to_armored_string(ArmorOptions::default())
+            .to_armored_string(PgpArmorOptions::default())
             .map_err(to_py_err)
     }
 
@@ -1154,7 +1154,7 @@ impl CleartextSignedMessage {
 
     /// Create a cleartext signed message using the selected hash algorithm.
     #[staticmethod]
-    #[pyo3(signature = (text, key, password=None, hash_algorithm=HashAlgorithmInput(HashAlgorithm::Sha256)))]
+    #[pyo3(signature = (text, key, password=None, hash_algorithm=HashAlgorithmInput(PgpHashAlgorithm::Sha256)))]
     fn sign(
         py: Python<'_>,
         text: &str,
@@ -1251,7 +1251,7 @@ impl CleartextSignedMessage {
     /// Serialize the cleartext signed message as ASCII armor.
     fn to_armored(&self) -> PyResult<String> {
         self.inner
-            .to_armored_string(ArmorOptions::default())
+            .to_armored_string(PgpArmorOptions::default())
             .map_err(to_py_err)
     }
 
@@ -1269,20 +1269,20 @@ mod tests {
 
     use super::*;
     use pgp::{
-        composed::{MessageBuilder, SubpacketConfig},
+        composed::{MessageBuilder as PgpMessageBuilder, SubpacketConfig},
         packet::Subpacket,
     };
     use rand::thread_rng;
 
     fn generate_signing_subkey_certificate() -> (PgpSignedSecretKey, PgpSignedPublicKey) {
         let params = PgpSecretKeyParamsBuilder::default()
-            .version(KeyVersion::V6)
+            .version(PgpKeyVersion::V6)
             .key_type(PgpKeyType::Ed25519)
             .can_certify(true)
             .primary_user_id("alice".into())
             .subkey(
                 PgpSubkeyParamsBuilder::default()
-                    .version(KeyVersion::V6)
+                    .version(PgpKeyVersion::V6)
                     .key_type(PgpKeyType::Ed25519)
                     .can_sign(true)
                     .build()
@@ -1303,7 +1303,7 @@ mod tests {
             thread_rng(),
             signing_subkey,
             &Password::empty(),
-            HashAlgorithm::Sha256,
+            PgpHashAlgorithm::Sha256,
             Cursor::new(b"payload"),
         )
         .unwrap();
@@ -1328,11 +1328,11 @@ mod tests {
             thread_rng(),
             signing_subkey,
             &Password::empty(),
-            HashAlgorithm::Sha256,
+            PgpHashAlgorithm::Sha256,
             Cursor::new(b"payload"),
             SubpacketConfig::UserDefined {
                 hashed: vec![
-                    Subpacket::regular(SubpacketData::SignatureCreationTime(Timestamp::now()))
+                    Subpacket::regular(SubpacketData::SignatureCreationTime(PgpTimestamp::now()))
                         .unwrap(),
                 ],
                 unhashed: vec![],
@@ -1351,8 +1351,8 @@ mod tests {
     fn verify_message_signature_accepts_bound_signing_subkey_signatures() {
         let (secret_key, public_key) = generate_signing_subkey_certificate();
         let signing_subkey = &secret_key.secret_subkeys[0].key;
-        let mut builder = MessageBuilder::from_bytes("", b"payload".as_slice());
-        builder.sign(signing_subkey, Password::empty(), HashAlgorithm::Sha256);
+        let mut builder = PgpMessageBuilder::from_bytes("", b"payload".as_slice());
+        builder.sign(signing_subkey, Password::empty(), PgpHashAlgorithm::Sha256);
         let signed_message = builder.to_vec(&mut thread_rng()).unwrap();
         let mut message = parse_message(&signed_message).unwrap().0;
         message.as_data_vec().unwrap();

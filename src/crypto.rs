@@ -16,18 +16,14 @@ use crate::{
 };
 
 /// Hash algorithm backed by rPGP's ``HashAlgorithm``.
-#[pyclass(
-    module = "openpgp.crypto.hash",
-    name = "HashAlgorithm",
-    skip_from_py_object
-)]
+#[pyclass(module = "openpgp.crypto.hash", skip_from_py_object)]
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) struct PyHashAlgorithm {
+pub(crate) struct HashAlgorithm {
     pub(crate) inner: PgpHashAlgorithm,
 }
 
 #[pymethods]
-impl PyHashAlgorithm {
+impl HashAlgorithm {
     #[new]
     fn new(value: u8) -> Self {
         Self {
@@ -148,18 +144,14 @@ impl PyHashAlgorithm {
 }
 
 /// Symmetric algorithm backed by rPGP's ``SymmetricKeyAlgorithm``.
-#[pyclass(
-    module = "openpgp.crypto.sym",
-    name = "SymmetricKeyAlgorithm",
-    skip_from_py_object
-)]
+#[pyclass(module = "openpgp.crypto.sym", skip_from_py_object)]
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) struct PySymmetricKeyAlgorithm {
+pub(crate) struct SymmetricKeyAlgorithm {
     pub(crate) inner: PgpSymmetricKeyAlgorithm,
 }
 
 #[pymethods]
-impl PySymmetricKeyAlgorithm {
+impl SymmetricKeyAlgorithm {
     #[new]
     fn new(value: u8) -> Self {
         Self {
@@ -315,18 +307,14 @@ impl PySymmetricKeyAlgorithm {
 }
 
 /// AEAD algorithm backed by rPGP's ``AeadAlgorithm``.
-#[pyclass(
-    module = "openpgp.crypto.aead",
-    name = "AeadAlgorithm",
-    skip_from_py_object
-)]
+#[pyclass(module = "openpgp.crypto.aead", skip_from_py_object)]
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) struct PyAeadAlgorithm {
+pub(crate) struct AeadAlgorithm {
     pub(crate) inner: PgpAeadAlgorithm,
 }
 
 #[pymethods]
-impl PyAeadAlgorithm {
+impl AeadAlgorithm {
     #[new]
     fn new(value: u8) -> Self {
         Self {
@@ -416,18 +404,14 @@ impl PyAeadAlgorithm {
 }
 
 /// RFC 9580 AEAD chunk size backed by rPGP's ``ChunkSize``.
-#[pyclass(
-    module = "openpgp.crypto.aead",
-    name = "ChunkSize",
-    skip_from_py_object
-)]
+#[pyclass(module = "openpgp.crypto.aead", skip_from_py_object)]
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) struct PyChunkSize {
+pub(crate) struct ChunkSize {
     pub(crate) inner: PgpChunkSize,
 }
 
 #[pymethods]
-impl PyChunkSize {
+impl ChunkSize {
     #[new]
     #[pyo3(signature = (value=6))]
     fn new(value: u8) -> PyResult<Self> {
@@ -509,18 +493,14 @@ impl PyChunkSize {
 }
 
 /// Public-key algorithm backed by rPGP's ``PublicKeyAlgorithm``.
-#[pyclass(
-    module = "openpgp.crypto.public_key",
-    name = "PublicKeyAlgorithm",
-    skip_from_py_object
-)]
+#[pyclass(module = "openpgp.crypto.public_key", skip_from_py_object)]
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) struct PyPublicKeyAlgorithm {
+pub(crate) struct PublicKeyAlgorithm {
     pub(crate) inner: PgpPublicKeyAlgorithm,
 }
 
 #[pymethods]
-impl PyPublicKeyAlgorithm {
+impl PublicKeyAlgorithm {
     #[new]
     fn new(value: u8) -> Self {
         Self {
@@ -733,14 +713,14 @@ impl PyPublicKeyAlgorithm {
 }
 
 /// Elliptic curve backed by rPGP's ``ECCCurve``.
-#[pyclass(module = "openpgp.crypto.ecc_curve", name = "ECCCurve", from_py_object)]
+#[pyclass(module = "openpgp.crypto.ecc_curve", from_py_object)]
 #[derive(Clone, PartialEq, Eq)]
-pub(crate) struct PyEccCurve {
+pub(crate) struct ECCCurve {
     pub(crate) inner: PgpEccCurve,
 }
 
 #[pymethods]
-impl PyEccCurve {
+impl ECCCurve {
     #[classattr]
     #[pyo3(name = "Curve25519Legacy")]
     fn curve25519_legacy() -> Self {
@@ -858,20 +838,20 @@ impl PyEccCurve {
         self.inner.alias()
     }
 
-    fn pubkey_algo(&self) -> Option<PyPublicKeyAlgorithm> {
+    fn pubkey_algo(&self) -> Option<PublicKeyAlgorithm> {
         self.inner
             .pubkey_algo()
-            .map(|inner| PyPublicKeyAlgorithm { inner })
+            .map(|inner| PublicKeyAlgorithm { inner })
     }
 
-    fn hash_algo(&self) -> PyResult<PyHashAlgorithm> {
-        Ok(PyHashAlgorithm {
+    fn hash_algo(&self) -> PyResult<HashAlgorithm> {
+        Ok(HashAlgorithm {
             inner: self.inner.hash_algo().map_err(to_py_err)?,
         })
     }
 
-    fn sym_algo(&self) -> PyResult<PySymmetricKeyAlgorithm> {
-        Ok(PySymmetricKeyAlgorithm {
+    fn sym_algo(&self) -> PyResult<SymmetricKeyAlgorithm> {
+        Ok(SymmetricKeyAlgorithm {
             inner: self.inner.sym_algo().map_err(to_py_err)?,
         })
     }
@@ -894,18 +874,14 @@ impl PyEccCurve {
 }
 
 /// Compression algorithm backed by rPGP's ``CompressionAlgorithm``.
-#[pyclass(
-    module = "openpgp.types",
-    name = "CompressionAlgorithm",
-    skip_from_py_object
-)]
+#[pyclass(module = "openpgp.types", skip_from_py_object)]
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) struct PyCompressionAlgorithm {
+pub(crate) struct CompressionAlgorithm {
     pub(crate) inner: PgpCompressionAlgorithm,
 }
 
 #[pymethods]
-impl PyCompressionAlgorithm {
+impl CompressionAlgorithm {
     #[new]
     fn new(value: u8) -> Self {
         Self {

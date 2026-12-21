@@ -37,11 +37,11 @@ pub(crate) fn exact_or_random_vec(
 
 pub(crate) fn packet_header_from_body_len(
     version: PgpPacketHeaderVersion,
-    tag: Tag,
+    tag: PgpTag,
     body_len: usize,
-) -> PyResult<PacketHeader> {
+) -> PyResult<PgpPacketHeader> {
     let length = u32::try_from(body_len).map_err(to_py_err)?;
-    PacketHeader::from_parts(version, tag, PacketLength::Fixed(length)).map_err(to_py_err)
+    PgpPacketHeader::from_parts(version, tag, PgpPacketLength::Fixed(length)).map_err(to_py_err)
 }
 
 pub(crate) fn serialize_packet_body<T: Serialize>(packet: &T) -> PyResult<Vec<u8>> {
@@ -61,7 +61,7 @@ pub(crate) fn serialize_packet_with_header<T: PacketTrait>(packet: &T) -> PyResu
 pub(crate) fn binary_message_source(source: &[u8], headers: &Option<Headers>) -> PyResult<Vec<u8>> {
     if headers.is_some() {
         let mut bytes = Vec::new();
-        let mut dearmor = Dearmor::new(Cursor::new(source));
+        let mut dearmor = PgpDearmor::new(Cursor::new(source));
         dearmor.read_to_end(&mut bytes).map_err(to_py_err)?;
         Ok(bytes)
     } else {
@@ -74,14 +74,14 @@ pub(crate) fn parse_top_level_packets(
     headers: &Option<Headers>,
 ) -> PyResult<Vec<PgpPacket>> {
     let binary = binary_message_source(source, headers)?;
-    PacketParser::new(Cursor::new(binary.as_slice()))
+    PgpPacketParser::new(Cursor::new(binary.as_slice()))
         .collect::<Result<Vec<_>, _>>()
         .map_err(to_py_err)
 }
 
 pub(crate) fn raw_session_key_from_bytes(
     session_key: &[u8],
-    symmetric_algorithm: SymmetricKeyAlgorithm,
+    symmetric_algorithm: PgpSymmetricKeyAlgorithm,
 ) -> PyResult<PgpRawSessionKey> {
     let expected_len = symmetric_algorithm.key_size();
     if session_key.len() != expected_len {
@@ -101,7 +101,7 @@ pub(crate) fn reframe_secret_key_packet(
     }
 
     let body = serialize_packet_body(&packet)?;
-    let header = packet_header_from_body_len(version, Tag::SecretKey, body.len())?;
+    let header = packet_header_from_body_len(version, PgpTag::SecretKey, body.len())?;
     pgp::packet::SecretKey::try_from_reader(header, Cursor::new(body.as_slice())).map_err(to_py_err)
 }
 
@@ -114,7 +114,7 @@ pub(crate) fn reframe_secret_subkey_packet(
     }
 
     let body = serialize_packet_body(&packet)?;
-    let header = packet_header_from_body_len(version, Tag::SecretSubkey, body.len())?;
+    let header = packet_header_from_body_len(version, PgpTag::SecretSubkey, body.len())?;
     pgp::packet::SecretSubkey::try_from_reader(header, Cursor::new(body.as_slice()))
         .map_err(to_py_err)
 }
@@ -162,10 +162,10 @@ pub(crate) fn apply_generated_key_packet_versions(
     })
 }
 
-pub(crate) fn s2k_params_from_secret_params(secret_params: &PgpSecretParams) -> PyS2kParams {
+pub(crate) fn s2k_params_from_secret_params(secret_params: &PgpSecretParams) -> S2kParams {
     let inner = match secret_params {
         PgpSecretParams::Plain(_) => PgpS2kParams::Unprotected,
         PgpSecretParams::Encrypted(params) => params.string_to_key_params().clone(),
     };
-    PyS2kParams { inner }
+    S2kParams { inner }
 }

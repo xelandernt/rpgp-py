@@ -4,7 +4,7 @@ pub(crate) mod key_params;
 pub(crate) mod keys;
 pub(crate) mod messages;
 
-pub(crate) use builder::{PyArmorOptions, PyMessageBuilder};
+pub(crate) use builder::{ArmorOptions, MessageBuilder};
 pub(crate) use key_details::{
     SignedKeyDetails, SignedPublicSubKey, SignedSecretSubKey, SignedUser, SignedUserAttribute,
 };

@@ -10,18 +10,14 @@ use crate::{
 };
 
 /// Signature packet version backed by rPGP's ``SignatureVersion``.
-#[pyclass(
-    module = "openpgp.packet",
-    name = "SignatureVersion",
-    skip_from_py_object
-)]
+#[pyclass(module = "openpgp.packet", skip_from_py_object)]
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) struct PySignatureVersion {
+pub(crate) struct SignatureVersion {
     pub(crate) inner: PgpSignatureVersion,
 }
 
 #[pymethods]
-impl PySignatureVersion {
+impl SignatureVersion {
     #[new]
     fn new(value: u8) -> Self {
         Self {
@@ -99,14 +95,14 @@ impl PySignatureVersion {
 }
 
 /// Signature type backed by rPGP's ``SignatureType``.
-#[pyclass(module = "openpgp.packet", name = "SignatureType", skip_from_py_object)]
+#[pyclass(module = "openpgp.packet", skip_from_py_object)]
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) struct PySignatureType {
+pub(crate) struct SignatureType {
     pub(crate) inner: PgpSignatureType,
 }
 
 #[pymethods]
-impl PySignatureType {
+impl SignatureType {
     #[new]
     fn new(value: u8) -> Self {
         Self {
@@ -266,14 +262,14 @@ impl PySignatureType {
 }
 
 /// Literal data mode backed by rPGP's ``DataMode``.
-#[pyclass(module = "openpgp.packet", name = "DataMode", skip_from_py_object)]
+#[pyclass(module = "openpgp.packet", skip_from_py_object)]
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) struct PyDataMode {
+pub(crate) struct DataMode {
     pub(crate) inner: PgpDataMode,
 }
 
 #[pymethods]
-impl PyDataMode {
+impl DataMode {
     #[new]
     fn new(value: u8) -> Self {
         Self {

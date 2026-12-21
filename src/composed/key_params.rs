@@ -3,7 +3,7 @@ use crate::{
     conversions::*,
     info::UserAttribute,
     serialization::*,
-    types::{KeyVersionInput, PacketHeaderVersionInput, PyS2kParams, TimestampInput},
+    types::{KeyVersionInput, PacketHeaderVersionInput, S2kParams, TimestampInput},
     *,
 };
 use pgp::packet::UserAttribute as PgpUserAttribute;
@@ -278,10 +278,7 @@ impl SubkeyParamsBuilder {
     }
 
     /// Override the secret-key protection parameters for this subkey.
-    fn s2k<'py>(
-        mut slf: PyRefMut<'py, Self>,
-        value: PyRef<'_, PyS2kParams>,
-    ) -> PyRefMut<'py, Self> {
+    fn s2k<'py>(mut slf: PyRefMut<'py, Self>, value: PyRef<'_, S2kParams>) -> PyRefMut<'py, Self> {
         slf.inner.s2k(Some(value.inner.clone()));
         slf
     }
@@ -462,10 +459,7 @@ impl SecretKeyParamsBuilder {
     }
 
     /// Override the secret-key protection parameters for the primary key packet.
-    fn s2k<'py>(
-        mut slf: PyRefMut<'py, Self>,
-        value: PyRef<'_, PyS2kParams>,
-    ) -> PyRefMut<'py, Self> {
+    fn s2k<'py>(mut slf: PyRefMut<'py, Self>, value: PyRef<'_, S2kParams>) -> PyRefMut<'py, Self> {
         slf.inner.s2k(Some(value.inner.clone()));
         slf
     }
