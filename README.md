@@ -51,6 +51,8 @@ every rPGP module or trait.
   messages,
 - decrypt messages with secret keys, passwords, or caller-supplied session keys,
 - generate modern OpenPGP key material, including v6 Ed25519/X25519 keys,
+- generate and use post-quantum keys from RFC 9980: ML-KEM+ECC encryption
+  subkeys, and ML-DSA+EdDSA and SLH-DSA signing keys,
 - use RFC 9580-era features exposed by rPGP, including SEIPD v2, OCB, and
   Argon2 S2K,
 - parse and serialize individual native packet values and verify individual
@@ -255,6 +257,71 @@ public_key.verify_bindings()
 
 assert public_key.public_key_algorithm == "ed25519"
 assert public_key.public_params.kind == "ed25519"
+```
+
+### Generate post-quantum keys
+
+The RFC 9980 algorithms from rPGP's `pqc` feature are always enabled:
+
+| `KeyType`                      | `PublicKeyAlgorithm` | Use        |
+|--------------------------------|----------------------|------------|
+| `KeyType.ml_kem768_x25519()`   | `MlKem768X25519`     | encryption |
+| `KeyType.ml_kem1024_x448()`    | `MlKem1024X448`      | encryption |
+| `KeyType.ml_dsa65_ed25519()`   | `MlDsa65Ed25519`     | signing    |
+| `KeyType.ml_dsa87_ed448()`     | `MlDsa87Ed448`       | signing    |
+| `KeyType.slh_dsa_shake128s()`  | `SlhDsaShake128s`    | signing    |
+| `KeyType.slh_dsa_shake128f()`  | `SlhDsaShake128f`    | signing    |
+| `KeyType.slh_dsa_shake256s()`  | `SlhDsaShake256s`    | signing    |
+
+These algorithms require v6 keys, except ML-KEM-768+X25519, which is also
+allowed as a v4 subkey.
+
+```python
+from openpgp.composed import (
+    EncryptionCaps,
+    KeyType,
+    Message,
+    MessageBuilder,
+    SecretKeyParamsBuilder,
+    SubkeyParamsBuilder,
+)
+from openpgp.crypto.public_key import PublicKeyAlgorithm
+
+secret_key = (
+    SecretKeyParamsBuilder()
+    .version(6)
+    .key_type(KeyType.ml_dsa65_ed25519())
+    .can_certify(True)
+    .can_sign(True)
+    .primary_user_id("Me <me@example.com>")
+    .subkey(
+        SubkeyParamsBuilder()
+        .version(6)
+        .key_type(KeyType.ml_kem768_x25519())
+        .can_encrypt(EncryptionCaps.all())
+        .build()
+    )
+    .generate()
+)
+public_key = secret_key.to_public_key()
+
+assert public_key.public_key_algorithm == "ml-dsa-65-ed25519"
+assert PublicKeyAlgorithm.MlDsa65Ed25519.is_pqc()
+assert len(public_key.public_params.ml_dsa) == 1952
+
+armored = (
+    MessageBuilder.from_bytes("", b"post-quantum payload")
+    .seipd_v2("aes256", "ocb")
+    .sign(secret_key, None, "sha3-256")
+    .encrypt_to_key(public_key.public_subkeys[0])
+    .to_armored_string()
+)
+
+message, _ = Message.from_armor(armored)
+decrypted = message.decrypt(None, secret_key)
+decrypted.verify(public_key)
+
+assert decrypted.as_data_vec() == b"post-quantum payload"
 ```
 
 ### Use convenience helpers

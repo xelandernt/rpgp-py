@@ -34,6 +34,13 @@ public_params_variant!(Ed25519PublicParams);
 public_params_variant!(X25519PublicParams);
 public_params_variant!(X448PublicParams);
 public_params_variant!(Ed448PublicParams);
+public_params_variant!(MlKem768X25519PublicParams);
+public_params_variant!(MlKem1024X448PublicParams);
+public_params_variant!(MlDsa65Ed25519PublicParams);
+public_params_variant!(MlDsa87Ed448PublicParams);
+public_params_variant!(SlhDsaShake128sPublicParams);
+public_params_variant!(SlhDsaShake128fPublicParams);
+public_params_variant!(SlhDsaShake256sPublicParams);
 public_params_variant!(UnknownPublicParams);
 
 #[pyclass(module = "openpgp.types", skip_from_py_object)]
@@ -115,6 +122,18 @@ where
 
 fn unsupported_public_params(kind: &str) -> PyErr {
     to_py_err(format!("public params object is not {kind} params"))
+}
+
+fn composite_public_key_parts(
+    params: &impl Serialize,
+    classical_len: usize,
+) -> PyResult<(Vec<u8>, Vec<u8>)> {
+    let mut classical = params.to_bytes().map_err(to_py_err)?;
+    if classical.len() < classical_len {
+        return Err(to_py_err("public params are shorter than expected"));
+    }
+    let post_quantum = classical.split_off(classical_len);
+    Ok((classical, post_quantum))
 }
 
 #[pymethods]
@@ -249,6 +268,41 @@ pub(crate) fn public_params_object(
         PgpPublicParams::Ed448(_) => Ok(Py::new(
             py,
             PyClassInitializer::from(base).add_subclass(Ed448PublicParams),
+        )?
+        .into_any()),
+        PgpPublicParams::MlKem768X25519(_) => Ok(Py::new(
+            py,
+            PyClassInitializer::from(base).add_subclass(MlKem768X25519PublicParams),
+        )?
+        .into_any()),
+        PgpPublicParams::MlKem1024X448(_) => Ok(Py::new(
+            py,
+            PyClassInitializer::from(base).add_subclass(MlKem1024X448PublicParams),
+        )?
+        .into_any()),
+        PgpPublicParams::MlDsa65Ed25519(_) => Ok(Py::new(
+            py,
+            PyClassInitializer::from(base).add_subclass(MlDsa65Ed25519PublicParams),
+        )?
+        .into_any()),
+        PgpPublicParams::MlDsa87Ed448(_) => Ok(Py::new(
+            py,
+            PyClassInitializer::from(base).add_subclass(MlDsa87Ed448PublicParams),
+        )?
+        .into_any()),
+        PgpPublicParams::SlhDsaShake128s(_) => Ok(Py::new(
+            py,
+            PyClassInitializer::from(base).add_subclass(SlhDsaShake128sPublicParams),
+        )?
+        .into_any()),
+        PgpPublicParams::SlhDsaShake128f(_) => Ok(Py::new(
+            py,
+            PyClassInitializer::from(base).add_subclass(SlhDsaShake128fPublicParams),
+        )?
+        .into_any()),
+        PgpPublicParams::SlhDsaShake256s(_) => Ok(Py::new(
+            py,
+            PyClassInitializer::from(base).add_subclass(SlhDsaShake256sPublicParams),
         )?
         .into_any()),
         PgpPublicParams::Unknown { .. } => Ok(Py::new(
@@ -493,6 +547,134 @@ impl Ed448PublicParams {
         match &base.inner {
             PgpPublicParams::Ed448(params) => Ok(params.key.as_bytes().to_vec()),
             _ => Err(unsupported_public_params("ed448")),
+        }
+    }
+}
+
+#[pymethods]
+impl MlKem768X25519PublicParams {
+    #[getter]
+    fn x25519_key(slf: PyRef<'_, Self>) -> PyResult<Vec<u8>> {
+        let base = public_params_base(slf);
+        match &base.inner {
+            PgpPublicParams::MlKem768X25519(params) => {
+                Ok(composite_public_key_parts(params, 32)?.0)
+            }
+            _ => Err(unsupported_public_params("ml-kem-768-x25519")),
+        }
+    }
+
+    #[getter]
+    fn ml_kem_key(slf: PyRef<'_, Self>) -> PyResult<Vec<u8>> {
+        let base = public_params_base(slf);
+        match &base.inner {
+            PgpPublicParams::MlKem768X25519(params) => {
+                Ok(composite_public_key_parts(params, 32)?.1)
+            }
+            _ => Err(unsupported_public_params("ml-kem-768-x25519")),
+        }
+    }
+}
+
+#[pymethods]
+impl MlKem1024X448PublicParams {
+    #[getter]
+    fn x448_key(slf: PyRef<'_, Self>) -> PyResult<Vec<u8>> {
+        let base = public_params_base(slf);
+        match &base.inner {
+            PgpPublicParams::MlKem1024X448(params) => Ok(composite_public_key_parts(params, 56)?.0),
+            _ => Err(unsupported_public_params("ml-kem-1024-x448")),
+        }
+    }
+
+    #[getter]
+    fn ml_kem_key(slf: PyRef<'_, Self>) -> PyResult<Vec<u8>> {
+        let base = public_params_base(slf);
+        match &base.inner {
+            PgpPublicParams::MlKem1024X448(params) => Ok(composite_public_key_parts(params, 56)?.1),
+            _ => Err(unsupported_public_params("ml-kem-1024-x448")),
+        }
+    }
+}
+
+#[pymethods]
+impl MlDsa65Ed25519PublicParams {
+    #[getter]
+    fn ed25519(slf: PyRef<'_, Self>) -> PyResult<Vec<u8>> {
+        let base = public_params_base(slf);
+        match &base.inner {
+            PgpPublicParams::MlDsa65Ed25519(params) => {
+                Ok(composite_public_key_parts(params, 32)?.0)
+            }
+            _ => Err(unsupported_public_params("ml-dsa-65-ed25519")),
+        }
+    }
+
+    #[getter]
+    fn ml_dsa(slf: PyRef<'_, Self>) -> PyResult<Vec<u8>> {
+        let base = public_params_base(slf);
+        match &base.inner {
+            PgpPublicParams::MlDsa65Ed25519(params) => {
+                Ok(composite_public_key_parts(params, 32)?.1)
+            }
+            _ => Err(unsupported_public_params("ml-dsa-65-ed25519")),
+        }
+    }
+}
+
+#[pymethods]
+impl MlDsa87Ed448PublicParams {
+    #[getter]
+    fn ed448(slf: PyRef<'_, Self>) -> PyResult<Vec<u8>> {
+        let base = public_params_base(slf);
+        match &base.inner {
+            PgpPublicParams::MlDsa87Ed448(params) => Ok(composite_public_key_parts(params, 57)?.0),
+            _ => Err(unsupported_public_params("ml-dsa-87-ed448")),
+        }
+    }
+
+    #[getter]
+    fn ml_dsa(slf: PyRef<'_, Self>) -> PyResult<Vec<u8>> {
+        let base = public_params_base(slf);
+        match &base.inner {
+            PgpPublicParams::MlDsa87Ed448(params) => Ok(composite_public_key_parts(params, 57)?.1),
+            _ => Err(unsupported_public_params("ml-dsa-87-ed448")),
+        }
+    }
+}
+
+#[pymethods]
+impl SlhDsaShake128sPublicParams {
+    #[getter]
+    fn key(slf: PyRef<'_, Self>) -> PyResult<Vec<u8>> {
+        let base = public_params_base(slf);
+        match &base.inner {
+            PgpPublicParams::SlhDsaShake128s(params) => params.to_bytes().map_err(to_py_err),
+            _ => Err(unsupported_public_params("slh-dsa-shake-128s")),
+        }
+    }
+}
+
+#[pymethods]
+impl SlhDsaShake128fPublicParams {
+    #[getter]
+    fn key(slf: PyRef<'_, Self>) -> PyResult<Vec<u8>> {
+        let base = public_params_base(slf);
+        match &base.inner {
+            PgpPublicParams::SlhDsaShake128f(params) => params.to_bytes().map_err(to_py_err),
+            _ => Err(unsupported_public_params("slh-dsa-shake-128f")),
+        }
+    }
+}
+
+#[pymethods]
+impl SlhDsaShake256sPublicParams {
+    #[getter]
+    fn key(slf: PyRef<'_, Self>) -> PyResult<Vec<u8>> {
+        let base = public_params_base(slf);
+        match &base.inner {
+            PgpPublicParams::SlhDsaShake256s(params) => params.to_bytes().map_err(to_py_err),
+            _ => Err(unsupported_public_params("slh-dsa-shake-256s")),
         }
     }
 }

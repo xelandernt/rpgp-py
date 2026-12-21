@@ -593,6 +593,48 @@ impl PyPublicKeyAlgorithm {
         Self::new(28)
     }
 
+    #[classattr]
+    #[pyo3(name = "MlDsa65Ed25519")]
+    fn ml_dsa65_ed25519() -> Self {
+        Self::new(30)
+    }
+
+    #[classattr]
+    #[pyo3(name = "MlDsa87Ed448")]
+    fn ml_dsa87_ed448() -> Self {
+        Self::new(31)
+    }
+
+    #[classattr]
+    #[pyo3(name = "SlhDsaShake128s")]
+    fn slh_dsa_shake128s() -> Self {
+        Self::new(32)
+    }
+
+    #[classattr]
+    #[pyo3(name = "SlhDsaShake128f")]
+    fn slh_dsa_shake128f() -> Self {
+        Self::new(33)
+    }
+
+    #[classattr]
+    #[pyo3(name = "SlhDsaShake256s")]
+    fn slh_dsa_shake256s() -> Self {
+        Self::new(34)
+    }
+
+    #[classattr]
+    #[pyo3(name = "MlKem768X25519")]
+    fn ml_kem768_x25519() -> Self {
+        Self::new(35)
+    }
+
+    #[classattr]
+    #[pyo3(name = "MlKem1024X448")]
+    fn ml_kem1024_x448() -> Self {
+        Self::new(36)
+    }
+
     #[getter]
     fn value(&self) -> String {
         match self.inner {
@@ -610,6 +652,13 @@ impl PyPublicKeyAlgorithm {
             PgpPublicKeyAlgorithm::X448 => "x448".to_string(),
             PgpPublicKeyAlgorithm::Ed25519 => "ed25519".to_string(),
             PgpPublicKeyAlgorithm::Ed448 => "ed448".to_string(),
+            PgpPublicKeyAlgorithm::MlDsa65Ed25519 => "ml-dsa-65-ed25519".to_string(),
+            PgpPublicKeyAlgorithm::MlDsa87Ed448 => "ml-dsa-87-ed448".to_string(),
+            PgpPublicKeyAlgorithm::SlhDsaShake128s => "slh-dsa-shake-128s".to_string(),
+            PgpPublicKeyAlgorithm::SlhDsaShake128f => "slh-dsa-shake-128f".to_string(),
+            PgpPublicKeyAlgorithm::SlhDsaShake256s => "slh-dsa-shake-256s".to_string(),
+            PgpPublicKeyAlgorithm::MlKem768X25519 => "ml-kem-768-x25519".to_string(),
+            PgpPublicKeyAlgorithm::MlKem1024X448 => "ml-kem-1024-x448".to_string(),
             PgpPublicKeyAlgorithm::Private100
             | PgpPublicKeyAlgorithm::Private101
             | PgpPublicKeyAlgorithm::Private102

@@ -71,7 +71,6 @@ pub(crate) use errors::{Error, to_py_err};
 #[pymodule]
 pub(crate) fn _openpgp(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add("VERSION", env!("CARGO_PKG_VERSION"))?;
-    module.add("MAX_BUFFER_SIZE", pgp::MAX_BUFFER_SIZE)?;
     let error_type = module.py().get_type::<Error>();
     error_type.setattr("code", "BINDING")?;
     module.add("Error", &error_type)?;
@@ -136,6 +135,13 @@ pub(crate) fn _openpgp(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<types::X25519PublicParams>()?;
     module.add_class::<types::X448PublicParams>()?;
     module.add_class::<types::Ed448PublicParams>()?;
+    module.add_class::<types::MlKem768X25519PublicParams>()?;
+    module.add_class::<types::MlKem1024X448PublicParams>()?;
+    module.add_class::<types::MlDsa65Ed25519PublicParams>()?;
+    module.add_class::<types::MlDsa87Ed448PublicParams>()?;
+    module.add_class::<types::SlhDsaShake128sPublicParams>()?;
+    module.add_class::<types::SlhDsaShake128fPublicParams>()?;
+    module.add_class::<types::SlhDsaShake256sPublicParams>()?;
     module.add_class::<types::UnknownPublicParams>()?;
     module.add_class::<packet::PublicKey>()?;
     module.add_class::<packet::PublicSubkey>()?;
