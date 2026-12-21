@@ -1,5 +1,5 @@
 use crate::conversions::*;
-use crate::crypto::{PyAeadAlgorithm, PyPublicKeyAlgorithm, PySymmetricKeyAlgorithm};
+use crate::crypto::{PyAeadAlgorithm, PyChunkSize, PyPublicKeyAlgorithm, PySymmetricKeyAlgorithm};
 use crate::info::*;
 use crate::serialization::*;
 use crate::types::*;
@@ -178,7 +178,7 @@ pub(crate) struct EncryptedDataPacket {
     pub(crate) version: Option<u8>,
     pub(crate) symmetric_algorithm: Option<SymmetricKeyAlgorithm>,
     pub(crate) aead_algorithm: Option<AeadAlgorithm>,
-    pub(crate) chunk_size: Option<u8>,
+    pub(crate) chunk_size: Option<ChunkSize>,
     pub(crate) salt: Option<Vec<u8>>,
     pub(crate) iv: Option<Vec<u8>>,
     pub(crate) data: Vec<u8>,
@@ -237,7 +237,7 @@ pub(crate) fn encrypted_data_packet_from_packet(
                     version: Some(2),
                     symmetric_algorithm: Some(*sym_alg),
                     aead_algorithm: Some(*aead),
-                    chunk_size: Some((*chunk_size).into()),
+                    chunk_size: Some(*chunk_size),
                     salt: Some(salt.to_vec()),
                     iv: None,
                     data,
@@ -264,7 +264,10 @@ pub(crate) fn encrypted_data_packet_from_packet(
                 version: Some(body[0]),
                 symmetric_algorithm: Some(SymmetricKeyAlgorithm::from(body[1])),
                 aead_algorithm: Some(aead),
-                chunk_size: Some(body[3]),
+                chunk_size: Some(
+                    ChunkSize::try_from(body[3])
+                        .map_err(|_| to_py_err("invalid GnuPG AEAD packet body"))?,
+                ),
                 salt: None,
                 iv: Some(body[4..4 + iv_size].to_vec()),
                 data: body[4 + iv_size..].to_vec(),
@@ -353,19 +356,17 @@ pub(crate) fn plain_session_key_from_message_source(
     source: &[u8],
     headers: &Option<Headers>,
     session_key: &[u8],
-    symmetric_algorithm: Option<&str>,
+    symmetric_algorithm: Option<SymmetricKeyAlgorithm>,
 ) -> PyResult<PgpPlainSessionKey> {
     let (_, _, encrypted_data_packet) = top_level_encryption_packets_from_source(source, headers)?;
 
     match encrypted_data_packet.kind.as_str() {
         "seipd-v1" => {
-            let symmetric_algorithm = symmetric_algorithm
-                .ok_or_else(|| {
-                    to_py_err(
-                        "symmetric_algorithm is required when decrypting a SEIPD v1 message with a raw session key",
-                    )
-                })
-                .and_then(symmetric_algorithm_from_name)?;
+            let symmetric_algorithm = symmetric_algorithm.ok_or_else(|| {
+                to_py_err(
+                    "symmetric_algorithm is required when decrypting a SEIPD v1 message with a raw session key",
+                )
+            })?;
             let key = raw_session_key_from_bytes(session_key, symmetric_algorithm)?;
             Ok(PgpPlainSessionKey::V3_4 {
                 sym_alg: symmetric_algorithm,
@@ -376,13 +377,10 @@ pub(crate) fn plain_session_key_from_message_source(
             let expected_algorithm = encrypted_data_packet
                 .symmetric_algorithm
                 .ok_or_else(|| to_py_err("SEIPD v2 packet did not expose a symmetric algorithm"))?;
-            if let Some(provided_algorithm) = symmetric_algorithm {
-                let provided_algorithm = symmetric_algorithm_from_name(provided_algorithm)?;
-                if provided_algorithm != expected_algorithm {
-                    return Err(to_py_err(
-                        "symmetric_algorithm does not match the algorithm encoded in the SEIPD v2 packet",
-                    ));
-                }
+            if symmetric_algorithm.is_some_and(|provided| provided != expected_algorithm) {
+                return Err(to_py_err(
+                    "symmetric_algorithm does not match the algorithm encoded in the SEIPD v2 packet",
+                ));
             }
             let key = raw_session_key_from_bytes(session_key, expected_algorithm)?;
             Ok(PgpPlainSessionKey::V6 { key })
@@ -421,8 +419,8 @@ impl EncryptedDataPacket {
     }
 
     #[getter]
-    fn chunk_size(&self) -> Option<u8> {
-        self.chunk_size
+    fn chunk_size(&self) -> Option<PyChunkSize> {
+        self.chunk_size.map(|inner| PyChunkSize { inner })
     }
 
     #[getter]

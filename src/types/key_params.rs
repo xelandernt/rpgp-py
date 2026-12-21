@@ -90,10 +90,10 @@ impl PyStringToKey {
     /// ``count`` is the encoded iteration-count octet from RFC 9580 section 3.7.1.3.
     #[staticmethod]
     #[pyo3(signature = (hash_alg, count, salt=None))]
-    fn iterated(hash_alg: NameInput, count: u8, salt: Option<&[u8]>) -> PyResult<Self> {
+    fn iterated(hash_alg: HashAlgorithmInput, count: u8, salt: Option<&[u8]>) -> PyResult<Self> {
         Ok(Self {
             inner: PgpStringToKey::IteratedAndSalted {
-                hash_alg: hash_algorithm_from_name(hash_alg.as_ref())?,
+                hash_alg: hash_alg.0,
                 salt: exact_or_random_array::<8>(salt, "salt")?,
                 count,
             },
@@ -216,14 +216,18 @@ impl PyS2kParams {
     /// RFC 9580 forbids combining Argon2 S2K with non-AEAD usage modes.
     #[staticmethod]
     #[pyo3(signature = (sym_alg, s2k, iv=None))]
-    fn cfb(sym_alg: NameInput, s2k: PyRef<'_, PyStringToKey>, iv: Option<&[u8]>) -> PyResult<Self> {
+    fn cfb(
+        sym_alg: SymmetricKeyAlgorithmInput,
+        s2k: PyRef<'_, PyStringToKey>,
+        iv: Option<&[u8]>,
+    ) -> PyResult<Self> {
         if matches!(&s2k.inner, PgpStringToKey::Argon2 { .. }) {
             return Err(to_py_err(
                 "Argon2 String-to-Key may only be used with AEAD S2K parameters",
             ));
         }
 
-        let sym_alg = symmetric_algorithm_from_name(sym_alg.as_ref())?;
+        let sym_alg = sym_alg.0;
         let iv = exact_or_random_vec(iv, sym_alg.block_size(), "iv")?;
         Ok(Self {
             inner: PgpS2kParams::Cfb {
@@ -238,13 +242,13 @@ impl PyS2kParams {
     #[staticmethod]
     #[pyo3(signature = (sym_alg, aead_mode, s2k, nonce=None))]
     fn aead(
-        sym_alg: NameInput,
-        aead_mode: NameInput,
+        sym_alg: SymmetricKeyAlgorithmInput,
+        aead_mode: AeadAlgorithmInput,
         s2k: PyRef<'_, PyStringToKey>,
         nonce: Option<&[u8]>,
     ) -> PyResult<Self> {
-        let sym_alg = symmetric_algorithm_from_name(sym_alg.as_ref())?;
-        let aead_mode = aead_algorithm_from_name(aead_mode.as_ref())?;
+        let sym_alg = sym_alg.0;
+        let aead_mode = aead_mode.0;
         let nonce_size = aead_mode
             .nonce_size()
             .ok_or_else(|| to_py_err("aead algorithm has no known nonce size"))?;

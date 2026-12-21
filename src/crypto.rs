@@ -423,7 +423,7 @@ impl PyAeadAlgorithm {
 )]
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) struct PyChunkSize {
-    inner: PgpChunkSize,
+    pub(crate) inner: PgpChunkSize,
 }
 
 #[pymethods]

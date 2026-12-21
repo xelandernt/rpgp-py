@@ -103,17 +103,17 @@ impl KeyType {
     }
 
     #[staticmethod]
-    fn ecdsa(curve: NameInput) -> PyResult<Self> {
-        Ok(Self {
-            inner: PgpKeyType::ECDSA(curve_from_name(curve.as_ref())?),
-        })
+    fn ecdsa(curve: EccCurveInput) -> Self {
+        Self {
+            inner: PgpKeyType::ECDSA(curve.0),
+        }
     }
 
     #[staticmethod]
-    fn ecdh(curve: NameInput) -> PyResult<Self> {
-        Ok(Self {
-            inner: PgpKeyType::ECDH(curve_from_name(curve.as_ref())?),
-        })
+    fn ecdh(curve: EccCurveInput) -> Self {
+        Self {
+            inner: PgpKeyType::ECDH(curve.0),
+        }
     }
 
     #[staticmethod]
@@ -418,38 +418,42 @@ impl SecretKeyParamsBuilder {
 
     fn preferred_symmetric_algorithms<'py>(
         mut slf: PyRefMut<'py, Self>,
-        values: Vec<NameInput>,
-    ) -> PyResult<PyRefMut<'py, Self>> {
+        values: Vec<SymmetricKeyAlgorithmInput>,
+    ) -> PyRefMut<'py, Self> {
         slf.inner
-            .preferred_symmetric_algorithms(symmetric_algorithms_from_names(values)?);
-        Ok(slf)
+            .preferred_symmetric_algorithms(values.into_iter().map(|value| value.0).collect());
+        slf
     }
 
     fn preferred_hash_algorithms<'py>(
         mut slf: PyRefMut<'py, Self>,
-        values: Vec<NameInput>,
-    ) -> PyResult<PyRefMut<'py, Self>> {
+        values: Vec<HashAlgorithmInput>,
+    ) -> PyRefMut<'py, Self> {
         slf.inner
-            .preferred_hash_algorithms(hash_algorithms_from_names(values)?);
-        Ok(slf)
+            .preferred_hash_algorithms(values.into_iter().map(|value| value.0).collect());
+        slf
     }
 
     fn preferred_compression_algorithms<'py>(
         mut slf: PyRefMut<'py, Self>,
-        values: Vec<NameInput>,
-    ) -> PyResult<PyRefMut<'py, Self>> {
+        values: Vec<CompressionAlgorithmInput>,
+    ) -> PyRefMut<'py, Self> {
         slf.inner
-            .preferred_compression_algorithms(compression_algorithms_from_names(values)?);
-        Ok(slf)
+            .preferred_compression_algorithms(values.into_iter().map(|value| value.0).collect());
+        slf
     }
 
     fn preferred_aead_algorithms<'py>(
         mut slf: PyRefMut<'py, Self>,
-        values: Vec<(NameInput, NameInput)>,
-    ) -> PyResult<PyRefMut<'py, Self>> {
-        slf.inner
-            .preferred_aead_algorithms(aead_algorithm_preferences_from_names(values)?);
-        Ok(slf)
+        values: Vec<(SymmetricKeyAlgorithmInput, AeadAlgorithmInput)>,
+    ) -> PyRefMut<'py, Self> {
+        slf.inner.preferred_aead_algorithms(
+            values
+                .into_iter()
+                .map(|(sym_alg, aead)| (sym_alg.0, aead.0))
+                .collect(),
+        );
+        slf
     }
 
     fn passphrase<'py>(mut slf: PyRefMut<'py, Self>, value: Option<&str>) -> PyRefMut<'py, Self> {

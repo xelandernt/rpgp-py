@@ -1,37 +1,102 @@
+use crate::crypto::{
+    PyAeadAlgorithm, PyChunkSize, PyCompressionAlgorithm, PyEccCurve, PyHashAlgorithm,
+    PySymmetricKeyAlgorithm,
+};
+use crate::packet::PyDataMode;
 use crate::*;
 use pyo3::{
     Borrowed,
-    types::{PyAny, PyBool},
+    exceptions::PyTypeError,
+    types::{PyAny, PyBool, PyInt},
 };
 
-/// A string-valued rPGP enum or its normalized string spelling.
-///
-/// Native algorithm wrappers expose ``value`` while existing callers may keep
-/// passing strings. This extractor lets the same PyO3 methods accept both.
-#[derive(Clone)]
-pub(crate) struct NameInput(pub(crate) String);
+macro_rules! typed_or_named_input {
+    ($input:ident, $wrapper:ty, $upstream:ty, $from_name:path, $expected:literal) => {
+        pub(crate) struct $input(pub(crate) $upstream);
 
-impl NameInput {
-    pub(crate) fn from_static(value: &'static str) -> Self {
-        Self(value.to_string())
-    }
+        impl FromPyObject<'_, '_> for $input {
+            type Error = PyErr;
+
+            fn extract(object: Borrowed<'_, '_, PyAny>) -> Result<Self, Self::Error> {
+                if let Ok(value) = object.extract::<PyRef<'_, $wrapper>>() {
+                    return Ok(Self(value.inner));
+                }
+                match object.extract::<String>() {
+                    Ok(name) => $from_name(&name).map(Self),
+                    Err(_) => Err(PyTypeError::new_err($expected)),
+                }
+            }
+        }
+    };
 }
 
-impl FromPyObject<'_, '_> for NameInput {
+typed_or_named_input!(
+    HashAlgorithmInput,
+    PyHashAlgorithm,
+    HashAlgorithm,
+    hash_algorithm_from_name,
+    "expected HashAlgorithm or str"
+);
+typed_or_named_input!(
+    SymmetricKeyAlgorithmInput,
+    PySymmetricKeyAlgorithm,
+    SymmetricKeyAlgorithm,
+    symmetric_algorithm_from_name,
+    "expected SymmetricKeyAlgorithm or str"
+);
+typed_or_named_input!(
+    AeadAlgorithmInput,
+    PyAeadAlgorithm,
+    AeadAlgorithm,
+    aead_algorithm_from_name,
+    "expected AeadAlgorithm or str"
+);
+typed_or_named_input!(
+    CompressionAlgorithmInput,
+    PyCompressionAlgorithm,
+    CompressionAlgorithm,
+    compression_algorithm_from_name,
+    "expected CompressionAlgorithm or str"
+);
+typed_or_named_input!(
+    DataModeInput,
+    PyDataMode,
+    DataMode,
+    data_mode_from_name,
+    "expected DataMode or str"
+);
+
+pub(crate) struct EccCurveInput(pub(crate) ECCCurve);
+
+impl FromPyObject<'_, '_> for EccCurveInput {
     type Error = PyErr;
 
     fn extract(object: Borrowed<'_, '_, PyAny>) -> Result<Self, Self::Error> {
-        if let Ok(value) = object.extract::<String>() {
-            return Ok(Self(value));
+        if let Ok(value) = object.extract::<PyRef<'_, PyEccCurve>>() {
+            return Ok(Self(value.inner.clone()));
         }
-
-        Ok(Self(object.getattr("value")?.extract()?))
+        match object.extract::<String>() {
+            Ok(name) => curve_from_name(&name).map(Self),
+            Err(_) => Err(PyTypeError::new_err("expected ECCCurve or str")),
+        }
     }
 }
 
-impl AsRef<str> for NameInput {
-    fn as_ref(&self) -> &str {
-        &self.0
+pub(crate) struct ChunkSizeInput(pub(crate) ChunkSize);
+
+impl FromPyObject<'_, '_> for ChunkSizeInput {
+    type Error = PyErr;
+
+    fn extract(object: Borrowed<'_, '_, PyAny>) -> Result<Self, Self::Error> {
+        if let Ok(value) = object.extract::<PyRef<'_, PyChunkSize>>() {
+            return Ok(Self(value.inner));
+        }
+        if !object.is_instance_of::<PyInt>() {
+            return Err(PyTypeError::new_err("expected ChunkSize or int"));
+        }
+        ChunkSize::try_from(object.extract::<u8>()?)
+            .map(Self)
+            .map_err(|_| to_py_err("unsupported chunk size; expected an integer between 0 and 16"))
     }
 }
 
@@ -89,13 +154,6 @@ pub(crate) fn hash_algorithm_from_name(name: &str) -> PyResult<HashAlgorithm> {
     }
 }
 
-pub(crate) fn required_compression_algorithm_from_name(
-    name: &str,
-) -> PyResult<CompressionAlgorithm> {
-    compression_algorithm_from_name(Some(name))?
-        .ok_or_else(|| to_py_err("compression algorithm is required"))
-}
-
 pub(crate) fn curve_from_name(name: &str) -> PyResult<ECCCurve> {
     match name.to_ascii_lowercase().as_str() {
         "curve25519" => Ok(ECCCurve::Curve25519Legacy),
@@ -122,49 +180,6 @@ pub(crate) fn dsa_key_size_from_bits(bits: u32) -> PyResult<PgpDsaKeySize> {
             "unsupported DSA key size; expected 1024, 2048, or 3072 bits",
         )),
     }
-}
-
-pub(crate) fn symmetric_algorithms_from_names(
-    values: Vec<NameInput>,
-) -> PyResult<SmallVec<[SymmetricKeyAlgorithm; 8]>> {
-    let mut algorithms = SmallVec::new();
-    for value in values {
-        algorithms.push(symmetric_algorithm_from_name(value.as_ref())?);
-    }
-    Ok(algorithms)
-}
-
-pub(crate) fn hash_algorithms_from_names(
-    values: Vec<NameInput>,
-) -> PyResult<SmallVec<[HashAlgorithm; 8]>> {
-    let mut algorithms = SmallVec::new();
-    for value in values {
-        algorithms.push(hash_algorithm_from_name(value.as_ref())?);
-    }
-    Ok(algorithms)
-}
-
-pub(crate) fn compression_algorithms_from_names(
-    values: Vec<NameInput>,
-) -> PyResult<SmallVec<[CompressionAlgorithm; 8]>> {
-    let mut algorithms = SmallVec::new();
-    for value in values {
-        algorithms.push(required_compression_algorithm_from_name(value.as_ref())?);
-    }
-    Ok(algorithms)
-}
-
-pub(crate) fn aead_algorithm_preferences_from_names(
-    values: Vec<(NameInput, NameInput)>,
-) -> PyResult<SmallVec<[(SymmetricKeyAlgorithm, AeadAlgorithm); 4]>> {
-    let mut algorithms = SmallVec::new();
-    for (symmetric_algorithm, aead_algorithm) in values {
-        algorithms.push((
-            symmetric_algorithm_from_name(symmetric_algorithm.as_ref())?,
-            aead_algorithm_from_name(aead_algorithm.as_ref())?,
-        ));
-    }
-    Ok(algorithms)
 }
 
 pub(crate) fn curve_name(curve: &ECCCurve) -> &'static str {
@@ -319,24 +334,30 @@ pub(crate) fn aead_algorithm_from_name(name: &str) -> PyResult<AeadAlgorithm> {
     }
 }
 
-pub(crate) fn compression_algorithm_from_name(
-    name: Option<&str>,
-) -> PyResult<Option<CompressionAlgorithm>> {
-    let name = name.map(str::to_ascii_lowercase);
+pub(crate) fn compression_algorithm_from_name(name: &str) -> PyResult<CompressionAlgorithm> {
+    let name = name.to_ascii_lowercase();
     if let Some(value) = name
-        .as_deref()
-        .and_then(|name| name.strip_prefix("other-"))
+        .strip_prefix("other-")
         .and_then(|value| value.parse::<u8>().ok())
     {
-        return Ok(Some(CompressionAlgorithm::from(value)));
+        return Ok(CompressionAlgorithm::from(value));
     }
-    match name.as_deref() {
-        None => Ok(None),
-        Some("uncompressed") => Ok(Some(CompressionAlgorithm::Uncompressed)),
-        Some("zip") => Ok(Some(CompressionAlgorithm::ZIP)),
-        Some("zlib") => Ok(Some(CompressionAlgorithm::ZLIB)),
-        Some("bzip2") => Ok(Some(CompressionAlgorithm::BZip2)),
-        Some("private10") => Ok(Some(CompressionAlgorithm::Private10)),
+    match name.as_str() {
+        "uncompressed" => Ok(CompressionAlgorithm::Uncompressed),
+        "zip" => Ok(CompressionAlgorithm::ZIP),
+        "zlib" => Ok(CompressionAlgorithm::ZLIB),
+        "bzip2" => Ok(CompressionAlgorithm::BZip2),
+        "private10" => Ok(CompressionAlgorithm::Private10),
         _ => Err(to_py_err("unsupported compression algorithm")),
+    }
+}
+
+pub(crate) fn data_mode_from_name(name: &str) -> PyResult<DataMode> {
+    match name.to_ascii_lowercase().as_str() {
+        "binary" => Ok(DataMode::Binary),
+        "text" => Ok(DataMode::Text),
+        "utf8" | "utf-8" => Ok(DataMode::Utf8),
+        "mime" => Ok(DataMode::Mime),
+        _ => Err(to_py_err("unsupported data mode")),
     }
 }

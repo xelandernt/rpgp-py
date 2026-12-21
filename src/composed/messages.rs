@@ -670,13 +670,13 @@ impl Message {
         &self,
         py: Python<'_>,
         session_key: &[u8],
-        symmetric_algorithm: Option<NameInput>,
+        symmetric_algorithm: Option<SymmetricKeyAlgorithmInput>,
     ) -> PyResult<Py<PyAny>> {
         let plain_session_key = plain_session_key_from_message_source(
             &self.source,
             &self.info.headers,
             session_key,
-            symmetric_algorithm.as_ref().map(AsRef::as_ref),
+            symmetric_algorithm.map(|symmetric_algorithm| symmetric_algorithm.0),
         )?;
         let (message, _) = parse_message(&self.source).map_err(to_py_err)?;
         let decrypted = message
@@ -982,11 +982,11 @@ impl DetachedSignature {
         rng: Py<PyAny>,
         key: Py<PyAny>,
         password: Option<&str>,
-        hash_algorithm: NameInput,
+        hash_algorithm: HashAlgorithmInput,
         data: &[u8],
     ) -> PyResult<Self> {
         let password = password_from_option(password);
-        let hash_algorithm = hash_algorithm_from_name(hash_algorithm.as_ref())?;
+        let hash_algorithm = hash_algorithm.0;
         let signer = secret_signer_from_python(py, key)?;
         let rng = PythonCryptoRng { py, rng };
         let inner = match signer {
@@ -1020,11 +1020,11 @@ impl DetachedSignature {
         rng: Py<PyAny>,
         key: Py<PyAny>,
         password: Option<&str>,
-        hash_algorithm: NameInput,
+        hash_algorithm: HashAlgorithmInput,
         data: &[u8],
     ) -> PyResult<Self> {
         let password = password_from_option(password);
-        let hash_algorithm = hash_algorithm_from_name(hash_algorithm.as_ref())?;
+        let hash_algorithm = hash_algorithm.0;
         let signer = secret_signer_from_python(py, key)?;
         let rng = PythonCryptoRng { py, rng };
         let inner = match signer {
@@ -1154,16 +1154,16 @@ impl CleartextSignedMessage {
 
     /// Create a cleartext signed message using the selected hash algorithm.
     #[staticmethod]
-    #[pyo3(signature = (text, key, password=None, hash_algorithm=NameInput::from_static("sha256")))]
+    #[pyo3(signature = (text, key, password=None, hash_algorithm=HashAlgorithmInput(HashAlgorithm::Sha256)))]
     fn sign(
         py: Python<'_>,
         text: &str,
         key: Py<PyAny>,
         password: Option<&str>,
-        hash_algorithm: NameInput,
+        hash_algorithm: HashAlgorithmInput,
     ) -> PyResult<Self> {
         let password = password_from_option(password);
-        let hash_algorithm = hash_algorithm_from_name(hash_algorithm.as_ref())?;
+        let hash_algorithm = hash_algorithm.0;
         let signer = secret_signer_from_python(py, key)?;
         let signers = vec![(signer, password)];
         let inner = cleartext_signed_message_from_signers(text, &signers, hash_algorithm)?;

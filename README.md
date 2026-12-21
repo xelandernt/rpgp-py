@@ -292,6 +292,8 @@ Inputs accept either the typed value or its name or number, so
 `.version(6)` and `.version(KeyVersion.V6)` are equivalent, as are
 `.sign(key, None, "sha256")` and `.sign(key, None, HashAlgorithm.Sha256)`.
 Anything a getter returns can be passed back to the matching builder method.
+A typed value of the wrong kind is rejected with `TypeError`: a parameter that
+expects an `ECCCurve` does not accept a `PublicKeyAlgorithm`.
 
 ### Generate post-quantum keys
 
@@ -385,6 +387,10 @@ Comparisons against the old plain values no longer match and do not raise:
 simply `False`. Compare with the typed value, or convert first with `.value`,
 `str()` or `int()`.
 
+Parameters that take an algorithm, curve or data mode accept the matching
+class or its name. Any other object, including a typed value of another kind,
+now raises `TypeError` instead of being read through its `.value`.
+
 | Before                                                                    | 0.22                                                                    |
 |---------------------------------------------------------------------------|-------------------------------------------------------------------------|
 | `types.Duration`                                                          | `types.ExpirationDuration` (`from_secs`, `from_days`, `no_expiration`)  |
@@ -429,6 +435,10 @@ simply `False`. Compare with the typed value, or convert first with `.value`,
 | `EcdhPublicParams.hash` / `alg_sym` → `str`                               | → `HashAlgorithm` / `SymmetricKeyAlgorithm`                             |
 | `LiteralDataHeader.mode` → `str`, `created` → `int`                       | → `DataMode`, `Timestamp`                                               |
 | `Message.literal_mode()` / `DecryptedMessage.literal_mode()` → `str`      | → `DataMode`                                                            |
+| `EncryptedDataPacket.chunk_size` → `int`                                  | → `ChunkSize`; use `int()` or `.as_byte_size()`                         |
+| `MessageBuilder.seipd_v1(symmetric_algorithm=)`                           | `seipd_v1(sym_alg=)`                                                    |
+| `MessageBuilder.seipd_v2(symmetric_algorithm=, aead_algorithm=)`          | `seipd_v2(sym_alg=, aead=)`; `chunk_size` takes `ChunkSize` or `int`    |
+| `MessageBuilder.encrypt_with_password(string_to_key=)`                    | `encrypt_with_password(s2k=)`                                           |
 
 ## Reference documentation
 

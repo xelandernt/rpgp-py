@@ -50,7 +50,6 @@ use pyo3::{
     types::{PyModule, PyModuleMethods},
 };
 use rand::Rng;
-use smallvec::SmallVec;
 
 type Headers = BTreeMap<String, Vec<String>>;
 

@@ -60,6 +60,13 @@ impl PyExpirationDuration {
         })
     }
 
+    #[staticmethod]
+    fn try_from_reader(value: &[u8]) -> PyResult<Self> {
+        Ok(Self {
+            inner: PgpExpirationDuration::try_from_reader(Cursor::new(value)).map_err(to_py_err)?,
+        })
+    }
+
     fn as_secs(&self) -> Option<u32> {
         self.inner.as_secs()
     }

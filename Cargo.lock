@@ -1298,7 +1298,6 @@ dependencies = [
  "pyo3",
  "rand",
  "rsa",
- "smallvec",
 ]
 
 [[package]]

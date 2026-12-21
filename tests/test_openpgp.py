@@ -1939,3 +1939,140 @@ def test_anonymous_recipient_is_honoured_for_every_recipient_shape() -> None:
                 Packet.from_bytes(anonymous.to_bytes()).to_bytes()
                 == anonymous.to_bytes()
             )
+
+
+def test_expiration_duration_round_trips_through_bytes() -> None:
+    for duration in (
+        ExpirationDuration.no_expiration(),
+        ExpirationDuration.from_secs(1),
+        ExpirationDuration.from_days(365),
+    ):
+        assert ExpirationDuration.try_from_reader(duration.to_bytes()) == duration
+
+    assert ExpirationDuration.try_from_reader(bytes(4)).as_secs() is None
+    assert ExpirationDuration.try_from_reader(b"\x00\x00\x0e\x10").as_secs() == 3600
+    with pytest.raises(Error):
+        ExpirationDuration.try_from_reader(b"\x00\x00\x0e")
+
+
+def test_message_builder_uses_upstream_parameter_names() -> None:
+    armored = (
+        MessageBuilder.from_bytes("payload.txt", b"hello")
+        .seipd_v2(
+            sym_alg=SymmetricKeyAlgorithm.AES256,
+            aead=AeadAlgorithm.Ocb,
+            chunk_size=ChunkSize.C64B,
+        )
+        .encrypt_with_password(s2k=StringToKey.argon2(1, 4, 21), password="hunter2")
+        .to_armored_string()
+    )
+    message, _ = Message.from_armor(armored)
+    encrypted_data = message.encrypted_data_packet()
+
+    assert encrypted_data is not None
+    assert encrypted_data.chunk_size == ChunkSize.C64B
+    assert message.decrypt_with_password("hunter2").as_data_string() == "hello"
+
+    legacy = (
+        MessageBuilder.from_bytes("payload.txt", b"hello")
+        .seipd_v1(sym_alg="aes128")
+        .encrypt_with_password(s2k=StringToKey.iterated("sha256", 96), password="pw")
+        .to_vec()
+    )
+    assert Message.from_bytes(legacy).decrypt_with_password("pw").as_data_vec() == (
+        b"hello"
+    )
+
+
+def test_encrypted_data_chunk_size_round_trips_into_the_builder() -> None:
+    def encrypted_chunk_size(chunk_size: Any) -> Any:
+        builder = MessageBuilder.from_bytes("payload.bin", b"payload").seipd_v2(
+            "aes128", "gcm", chunk_size
+        )
+        data = builder.encrypt_with_password(
+            StringToKey.argon2(1, 4, 21), "pw"
+        ).to_vec()
+        encrypted_data = Message.from_bytes(data).encrypted_data_packet()
+        assert encrypted_data is not None
+        return encrypted_data.chunk_size
+
+    default = encrypted_chunk_size(None)
+    assert default == ChunkSize()
+    assert int(default) == 6
+    assert encrypted_chunk_size(10) == ChunkSize(10)
+    assert encrypted_chunk_size(default) == default
+
+    builder = MessageBuilder.from_bytes("payload.bin", b"payload")
+    with pytest.raises(Error, match="unsupported chunk size"):
+        builder.seipd_v2("aes128", "gcm", 17)
+    with pytest.raises(TypeError, match="expected ChunkSize or int"):
+        builder.seipd_v2("aes128", "gcm", cast(Any, "6"))
+
+
+@pytest.mark.parametrize(
+    ("call", "expected"),
+    [
+        (lambda: KeyType.ecdsa(cast(Any, PublicKeyAlgorithm.Ed25519)), "ECCCurve"),
+        (lambda: KeyType.ecdh(cast(Any, HashAlgorithm.Sha256)), "ECCCurve"),
+        (
+            lambda: MessageBuilder.from_bytes("", b"").seipd_v1(
+                cast(Any, HashAlgorithm.Sha256)
+            ),
+            "SymmetricKeyAlgorithm",
+        ),
+        (
+            lambda: MessageBuilder.from_bytes("", b"").seipd_v2(
+                "aes256", cast(Any, SymmetricKeyAlgorithm.AES256)
+            ),
+            "AeadAlgorithm",
+        ),
+        (
+            lambda: MessageBuilder.from_bytes("", b"").compression(
+                cast(Any, HashAlgorithm.Sha256)
+            ),
+            "CompressionAlgorithm",
+        ),
+        (
+            lambda: MessageBuilder.from_bytes("", b"").data_mode(
+                cast(Any, SignatureType.Binary)
+            ),
+            "DataMode",
+        ),
+        (
+            lambda: StringToKey.iterated(cast(Any, SymmetricKeyAlgorithm.AES256), 96),
+            "HashAlgorithm",
+        ),
+        (
+            lambda: SecretKeyParamsBuilder().preferred_hash_algorithms(
+                [cast(Any, CompressionAlgorithm.ZLIB)]
+            ),
+            "HashAlgorithm",
+        ),
+        (
+            lambda: encrypt_session_key_with_password(
+                bytes(16), "pw", symmetric_algorithm=cast(Any, 9)
+            ),
+            "SymmetricKeyAlgorithm",
+        ),
+    ],
+)
+def test_inputs_reject_typed_values_of_another_kind(call: Any, expected: str) -> None:
+    with pytest.raises(TypeError, match=f"expected {expected} or str"):
+        call()
+
+
+def test_inputs_accept_the_matching_class_or_its_name() -> None:
+    assert repr(KeyType.ecdsa(ECCCurve.P256)) == repr(KeyType.ecdsa("p256"))
+    assert StringToKey.iterated(HashAlgorithm.Sha256, 96).hash_alg == (
+        StringToKey.iterated("sha256", 96).hash_alg
+    )
+
+    unknown_hash = HashAlgorithm(99)
+    assert StringToKey.iterated(unknown_hash, 96).hash_alg == unknown_hash
+
+    builder = MessageBuilder.from_bytes("", b"payload")
+    builder.data_mode(DataMode.Utf8).compression(CompressionAlgorithm.ZLIB)
+    with pytest.raises(Error, match="unsupported data mode"):
+        builder.data_mode(DataMode.Text)
+    with pytest.raises(Error, match="unsupported hash algorithm"):
+        StringToKey.iterated(cast(Any, "sha-unknown"), 96)

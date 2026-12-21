@@ -1,5 +1,4 @@
 use std::{
-    convert::TryFrom,
     fs,
     io::Read,
     path::{Path, PathBuf},
@@ -24,8 +23,8 @@ use pyo3::{
 };
 
 use crate::conversions::{
-    NameInput, aead_algorithm_from_name, compression_algorithm_from_name,
-    symmetric_algorithm_from_name,
+    AeadAlgorithmInput, ChunkSizeInput, CompressionAlgorithmInput, DataModeInput,
+    HashAlgorithmInput, SymmetricKeyAlgorithmInput,
 };
 use crate::{
     Headers,
@@ -178,19 +177,14 @@ impl MessageBuilderConfig {
     }
 }
 
-fn message_builder_data_mode_from_name(value: &str) -> PyResult<MessageBuilderDataMode> {
-    match value.to_ascii_lowercase().as_str() {
-        "binary" => Ok(MessageBuilderDataMode::Binary),
-        "utf8" | "utf-8" => Ok(MessageBuilderDataMode::Utf8),
+fn message_builder_data_mode(mode: DataMode) -> PyResult<MessageBuilderDataMode> {
+    match mode {
+        DataMode::Binary => Ok(MessageBuilderDataMode::Binary),
+        DataMode::Utf8 => Ok(MessageBuilderDataMode::Utf8),
         _ => Err(to_py_err(
             "unsupported data mode; expected 'binary' or 'utf8'",
         )),
     }
-}
-
-fn chunk_size_from_number(value: u8) -> PyResult<ChunkSize> {
-    ChunkSize::try_from(value)
-        .map_err(|_| to_py_err("unsupported chunk size; expected an integer between 0 and 16"))
 }
 
 fn apply_common_builder_options<R: Read, E: PgpEncryption>(
@@ -873,9 +867,9 @@ impl PyMessageBuilder {
 
     fn data_mode<'py>(
         mut slf: PyRefMut<'py, Self>,
-        mode: NameInput,
+        mode: DataModeInput,
     ) -> PyResult<PyRefMut<'py, Self>> {
-        slf.config_mut()?.data_mode = message_builder_data_mode_from_name(mode.as_ref())?;
+        slf.config_mut()?.data_mode = message_builder_data_mode(mode.0)?;
         Ok(slf)
     }
 
@@ -891,10 +885,9 @@ impl PyMessageBuilder {
 
     fn compression<'py>(
         mut slf: PyRefMut<'py, Self>,
-        compression: NameInput,
+        compression: CompressionAlgorithmInput,
     ) -> PyResult<PyRefMut<'py, Self>> {
-        slf.config_mut()?.compression =
-            compression_algorithm_from_name(Some(compression.as_ref()))?;
+        slf.config_mut()?.compression = Some(compression.0);
         Ok(slf)
     }
 
@@ -910,7 +903,7 @@ impl PyMessageBuilder {
 
     fn seipd_v1<'py>(
         mut slf: PyRefMut<'py, Self>,
-        symmetric_algorithm: NameInput,
+        sym_alg: SymmetricKeyAlgorithmInput,
     ) -> PyResult<PyRefMut<'py, Self>> {
         let config = slf.config_mut()?;
         if !matches!(config.encryption, EncryptionConfig::Plaintext) {
@@ -918,7 +911,7 @@ impl PyMessageBuilder {
                 "message builder is already configured for encryption",
             ));
         }
-        let symmetric_algorithm = symmetric_algorithm_from_name(symmetric_algorithm.as_ref())?;
+        let symmetric_algorithm = sym_alg.0;
         config.encryption = EncryptionConfig::SeipdV1 {
             symmetric_algorithm,
             session_key: symmetric_algorithm
@@ -931,12 +924,12 @@ impl PyMessageBuilder {
         Ok(slf)
     }
 
-    #[pyo3(signature = (symmetric_algorithm, aead_algorithm, chunk_size=None))]
+    #[pyo3(signature = (sym_alg, aead, chunk_size=None))]
     fn seipd_v2<'py>(
         mut slf: PyRefMut<'py, Self>,
-        symmetric_algorithm: NameInput,
-        aead_algorithm: NameInput,
-        chunk_size: Option<u8>,
+        sym_alg: SymmetricKeyAlgorithmInput,
+        aead: AeadAlgorithmInput,
+        chunk_size: Option<ChunkSizeInput>,
     ) -> PyResult<PyRefMut<'py, Self>> {
         let config = slf.config_mut()?;
         if !matches!(config.encryption, EncryptionConfig::Plaintext) {
@@ -944,14 +937,13 @@ impl PyMessageBuilder {
                 "message builder is already configured for encryption",
             ));
         }
-        let symmetric_algorithm = symmetric_algorithm_from_name(symmetric_algorithm.as_ref())?;
+        let symmetric_algorithm = sym_alg.0;
         config.encryption = EncryptionConfig::SeipdV2 {
             symmetric_algorithm,
-            aead_algorithm: aead_algorithm_from_name(aead_algorithm.as_ref())?,
-            chunk_size: match chunk_size {
-                Some(chunk_size) => chunk_size_from_number(chunk_size)?,
-                None => ChunkSize::default(),
-            },
+            aead_algorithm: aead.0,
+            chunk_size: chunk_size
+                .map(|chunk_size| chunk_size.0)
+                .unwrap_or_default(),
             session_key: symmetric_algorithm
                 .new_session_key(rand::thread_rng())
                 .as_ref()
@@ -1002,18 +994,18 @@ impl PyMessageBuilder {
         }
     }
 
-    #[pyo3(signature = (key, password=None, hash_algorithm=NameInput::from_static("sha256")))]
+    #[pyo3(signature = (key, password=None, hash_algorithm=HashAlgorithmInput(HashAlgorithm::Sha256)))]
     fn sign<'py>(
         mut slf: PyRefMut<'py, Self>,
         py: Python<'_>,
         key: Py<PyAny>,
         password: Option<&str>,
-        hash_algorithm: NameInput,
+        hash_algorithm: HashAlgorithmInput,
     ) -> PyResult<PyRefMut<'py, Self>> {
         let signature = SignatureConfig {
             signer: secret_signer_from_python(py, key)?,
             password: password.unwrap_or_default().to_string(),
-            hash_algorithm: crate::conversions::hash_algorithm_from_name(hash_algorithm.as_ref())?,
+            hash_algorithm: hash_algorithm.0,
         };
         slf.config_mut()?.signatures.push(signature);
         Ok(slf)
@@ -1063,11 +1055,11 @@ impl PyMessageBuilder {
 
     fn encrypt_with_password<'py>(
         mut slf: PyRefMut<'py, Self>,
-        string_to_key: PyRef<'_, PyStringToKey>,
+        s2k: PyRef<'_, PyStringToKey>,
         password: &str,
     ) -> PyResult<PyRefMut<'py, Self>> {
         let password_config = PasswordEncryptionConfig {
-            s2k: string_to_key.inner.clone(),
+            s2k: s2k.inner.clone(),
             password: password.to_string(),
         };
         match &mut slf.config_mut()?.encryption {
