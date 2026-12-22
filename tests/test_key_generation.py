@@ -1970,7 +1970,6 @@ def test_ecdh_public_params_expose_curve_params_and_kdf_type() -> None:
     assert len(curve_params.p) == 32
     assert curve_params.opaque is None
     assert params.opaque is None
-    assert curve_params.write_len() > len(curve_params.p)
     assert curve_params == params.curve_params
     assert len({curve_params, params.curve_params}) == 1
     assert repr(curve_params) == "EcdhPublicParamsCurve(curve='curve25519')"

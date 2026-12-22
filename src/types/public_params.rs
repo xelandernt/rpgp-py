@@ -229,10 +229,6 @@ impl EcdhPublicParamsCurve {
         ecdh_curve_opaque(&self.inner)
     }
 
-    fn write_len(&self) -> usize {
-        self.inner.write_len()
-    }
-
     fn __repr__(&self) -> String {
         format!(
             "EcdhPublicParamsCurve(curve='{}')",
