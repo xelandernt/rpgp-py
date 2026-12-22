@@ -1,18 +1,19 @@
 use crate::{
-    conversions::normalized_algorithm_name,
-    crypto::{HashAlgorithm, SymmetricKeyAlgorithm},
+    conversions::{eq_richcmp, py_hash},
+    crypto::{ECCCurve, HashAlgorithm, SymmetricKeyAlgorithm},
     info::*,
     to_py_err,
 };
 use pgp::{
     ser::Serialize,
     types::{
-        EcdhPublicParams as PgpEcdhPublicParams, EcdsaPublicParams as PgpEcdsaPublicParams,
+        EcdhKdfType as PgpEcdhKdfType, EcdhPublicParamsCurve as PgpEcdhPublicParamsCurve,
+        EcdsaPublicParams as PgpEcdsaPublicParams,
         EddsaLegacyPublicParams as PgpEddsaLegacyPublicParams, PublicParams as PgpPublicParams,
     },
 };
-use pyo3::{PyClass, PyClassInitializer, prelude::*, types::PyAny};
-use rsa::traits::PublicKeyParts;
+use pyo3::{PyClass, PyClassInitializer, basic::CompareOp, prelude::*, types::PyAny};
+use rsa::{BoxedUint, traits::PublicKeyParts};
 
 #[pyclass(subclass, module = "openpgp.types", skip_from_py_object)]
 #[derive(Clone)]
@@ -127,6 +128,125 @@ where
 
 fn unsupported_public_params(kind: &str) -> PyErr {
     to_py_err(format!("public params object is not {kind} params"))
+}
+
+fn be_bytes(value: &BoxedUint) -> Vec<u8> {
+    value.to_be_bytes_trimmed_vartime().into_vec()
+}
+
+fn ecdh_curve_point(curve: &PgpEcdhPublicParamsCurve) -> Option<Vec<u8>> {
+    match curve {
+        PgpEcdhPublicParamsCurve::Curve25519Legacy { p } => Some(p.as_bytes().to_vec()),
+        PgpEcdhPublicParamsCurve::P256 { p } => Some(p.to_sec1_bytes().as_ref().to_vec()),
+        PgpEcdhPublicParamsCurve::P384 { p } => Some(p.to_sec1_bytes().as_ref().to_vec()),
+        PgpEcdhPublicParamsCurve::P521 { p } => Some(p.to_sec1_bytes().as_ref().to_vec()),
+        PgpEcdhPublicParamsCurve::Brainpool256 { p } => Some(p.to_sec1_bytes().as_ref().to_vec()),
+        PgpEcdhPublicParamsCurve::Brainpool384 { p } => Some(p.to_sec1_bytes().as_ref().to_vec()),
+        PgpEcdhPublicParamsCurve::Brainpool512 { p } => Some(p.as_ref().to_vec()),
+        PgpEcdhPublicParamsCurve::Unsupported { .. } => None,
+    }
+}
+
+fn ecdh_curve_opaque(curve: &PgpEcdhPublicParamsCurve) -> Option<Vec<u8>> {
+    match curve {
+        PgpEcdhPublicParamsCurve::Unsupported { opaque, .. } => Some(opaque.to_vec()),
+        _ => None,
+    }
+}
+
+/// ECDH key-derivation variant backed by rPGP's ``EcdhKdfType``.
+#[pyclass(module = "openpgp.types", skip_from_py_object)]
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) struct EcdhKdfType {
+    pub(crate) inner: PgpEcdhKdfType,
+}
+
+#[pymethods]
+impl EcdhKdfType {
+    #[classattr]
+    #[pyo3(name = "Native")]
+    fn native() -> Self {
+        Self {
+            inner: PgpEcdhKdfType::Native,
+        }
+    }
+
+    #[getter]
+    fn value(&self) -> &'static str {
+        match self.inner {
+            PgpEcdhKdfType::Native => "native",
+        }
+    }
+
+    #[getter]
+    fn id(&self) -> u8 {
+        self.inner.into()
+    }
+
+    fn __str__(&self) -> &'static str {
+        self.value()
+    }
+
+    fn __int__(&self) -> u8 {
+        self.id()
+    }
+
+    fn __repr__(&self) -> String {
+        format!("EcdhKdfType('{}')", self.value())
+    }
+
+    fn __hash__(&self) -> u64 {
+        py_hash(self.id())
+    }
+
+    fn __richcmp__(&self, other: PyRef<'_, Self>, op: CompareOp, py: Python<'_>) -> Py<PyAny> {
+        eq_richcmp(py, self.inner == other.inner, op)
+    }
+}
+
+/// Curve-specific ECDH public key material backed by rPGP's ``EcdhPublicParamsCurve``.
+#[pyclass(module = "openpgp.types", skip_from_py_object)]
+#[derive(Clone, PartialEq, Eq)]
+pub(crate) struct EcdhPublicParamsCurve {
+    pub(crate) inner: PgpEcdhPublicParamsCurve,
+}
+
+#[pymethods]
+impl EcdhPublicParamsCurve {
+    fn curve(&self) -> ECCCurve {
+        ECCCurve {
+            inner: self.inner.curve(),
+        }
+    }
+
+    #[getter]
+    fn p(&self) -> Option<Vec<u8>> {
+        ecdh_curve_point(&self.inner)
+    }
+
+    #[getter]
+    fn opaque(&self) -> Option<Vec<u8>> {
+        ecdh_curve_opaque(&self.inner)
+    }
+
+    fn __repr__(&self) -> String {
+        format!(
+            "EcdhPublicParamsCurve(curve='{}')",
+            curve_name_from_ecc_curve(&self.inner.curve()).unwrap_or("unknown")
+        )
+    }
+
+    fn __hash__(&self) -> u64 {
+        py_hash((
+            self.inner.curve().oid(),
+            ecdh_curve_point(&self.inner),
+            ecdh_curve_opaque(&self.inner),
+        ))
+    }
+
+    fn __richcmp__(&self, other: PyRef<'_, Self>, op: CompareOp, py: Python<'_>) -> Py<PyAny> {
+        eq_richcmp(py, self.inner == other.inner, op)
+    }
 }
 
 fn composite_public_key_parts(
@@ -325,8 +445,8 @@ impl RsaPublicParams {
         let base = public_params_base(slf);
         match &base.inner {
             PgpPublicParams::RSA(params) => Ok(RsaPublicKey {
-                n: params.key.n().to_bytes_be(),
-                e: params.key.e().to_bytes_be(),
+                n: be_bytes(params.key.n()),
+                e: be_bytes(params.key.e()),
             }),
             _ => Err(unsupported_public_params("rsa")),
         }
@@ -342,10 +462,10 @@ impl DsaPublicParams {
             PgpPublicParams::DSA(params) => {
                 let components = params.key.components();
                 Ok(DsaPublicKey {
-                    p: components.p().to_bytes_be(),
-                    q: components.q().to_bytes_be(),
-                    g: components.g().to_bytes_be(),
-                    y: params.key.y().to_bytes_be(),
+                    p: be_bytes(components.p()),
+                    q: be_bytes(components.q()),
+                    g: be_bytes(components.g()),
+                    y: be_bytes(params.key.y()),
                 })
             }
             _ => Err(unsupported_public_params("dsa")),
@@ -372,8 +492,22 @@ impl EcdsaPublicParams {
                 PgpEcdsaPublicParams::Secp256k1 { key } => {
                     Ok(Some(key.to_sec1_bytes().as_ref().to_vec()))
                 }
+                PgpEcdsaPublicParams::BrainpoolP256 { key } => {
+                    Ok(Some(key.to_sec1_bytes().as_ref().to_vec()))
+                }
+                PgpEcdsaPublicParams::BrainpoolP384 { key } => {
+                    Ok(Some(key.to_sec1_bytes().as_ref().to_vec()))
+                }
                 PgpEcdsaPublicParams::Unsupported { .. } => Ok(None),
             },
+            _ => Err(unsupported_public_params("ecdsa")),
+        }
+    }
+
+    fn field_size(slf: PyRef<'_, Self>) -> PyResult<Option<usize>> {
+        let base = public_params_base(slf);
+        match &base.inner {
+            PgpPublicParams::ECDSA(params) => Ok(params.field_size()),
             _ => Err(unsupported_public_params("ecdsa")),
         }
     }
@@ -394,25 +528,21 @@ impl EcdsaPublicParams {
 #[pymethods]
 impl EcdhPublicParams {
     #[getter]
+    fn curve_params(slf: PyRef<'_, Self>) -> PyResult<EcdhPublicParamsCurve> {
+        let base = public_params_base(slf);
+        match &base.inner {
+            PgpPublicParams::ECDH(params) => Ok(EcdhPublicParamsCurve {
+                inner: params.curve_params.clone(),
+            }),
+            _ => Err(unsupported_public_params("ecdh")),
+        }
+    }
+
+    #[getter]
     fn p(slf: PyRef<'_, Self>) -> PyResult<Option<Vec<u8>>> {
         let base = public_params_base(slf);
         match &base.inner {
-            PgpPublicParams::ECDH(params) => match params {
-                PgpEcdhPublicParams::Curve25519Legacy { p, .. } => Ok(Some(p.as_bytes().to_vec())),
-                PgpEcdhPublicParams::P256 { p, .. } => {
-                    Ok(Some(p.to_sec1_bytes().as_ref().to_vec()))
-                }
-                PgpEcdhPublicParams::P384 { p, .. } => {
-                    Ok(Some(p.to_sec1_bytes().as_ref().to_vec()))
-                }
-                PgpEcdhPublicParams::P521 { p, .. } => {
-                    Ok(Some(p.to_sec1_bytes().as_ref().to_vec()))
-                }
-                PgpEcdhPublicParams::Brainpool256 { p, .. }
-                | PgpEcdhPublicParams::Brainpool384 { p, .. }
-                | PgpEcdhPublicParams::Brainpool512 { p, .. } => Ok(Some(p.as_ref().to_vec())),
-                PgpEcdhPublicParams::Unsupported { .. } => Ok(None),
-            },
+            PgpPublicParams::ECDH(params) => Ok(ecdh_curve_point(&params.curve_params)),
             _ => Err(unsupported_public_params("ecdh")),
         }
     }
@@ -421,10 +551,7 @@ impl EcdhPublicParams {
     fn opaque(slf: PyRef<'_, Self>) -> PyResult<Option<Vec<u8>>> {
         let base = public_params_base(slf);
         match &base.inner {
-            PgpPublicParams::ECDH(PgpEcdhPublicParams::Unsupported { opaque, .. }) => {
-                Ok(Some(opaque.to_vec()))
-            }
-            PgpPublicParams::ECDH(_) => Ok(None),
+            PgpPublicParams::ECDH(params) => Ok(ecdh_curve_opaque(&params.curve_params)),
             _ => Err(unsupported_public_params("ecdh")),
         }
     }
@@ -433,16 +560,7 @@ impl EcdhPublicParams {
     fn hash(slf: PyRef<'_, Self>) -> PyResult<HashAlgorithm> {
         let base = public_params_base(slf);
         match &base.inner {
-            PgpPublicParams::ECDH(PgpEcdhPublicParams::Curve25519Legacy { hash, .. })
-            | PgpPublicParams::ECDH(PgpEcdhPublicParams::P256 { hash, .. })
-            | PgpPublicParams::ECDH(PgpEcdhPublicParams::P384 { hash, .. })
-            | PgpPublicParams::ECDH(PgpEcdhPublicParams::P521 { hash, .. })
-            | PgpPublicParams::ECDH(PgpEcdhPublicParams::Brainpool256 { hash, .. })
-            | PgpPublicParams::ECDH(PgpEcdhPublicParams::Brainpool384 { hash, .. })
-            | PgpPublicParams::ECDH(PgpEcdhPublicParams::Brainpool512 { hash, .. })
-            | PgpPublicParams::ECDH(PgpEcdhPublicParams::Unsupported { hash, .. }) => {
-                Ok(HashAlgorithm { inner: *hash })
-            }
+            PgpPublicParams::ECDH(params) => Ok(HashAlgorithm { inner: params.hash }),
             _ => Err(unsupported_public_params("ecdh")),
         }
     }
@@ -451,28 +569,20 @@ impl EcdhPublicParams {
     fn alg_sym(slf: PyRef<'_, Self>) -> PyResult<SymmetricKeyAlgorithm> {
         let base = public_params_base(slf);
         match &base.inner {
-            PgpPublicParams::ECDH(PgpEcdhPublicParams::Curve25519Legacy { alg_sym, .. })
-            | PgpPublicParams::ECDH(PgpEcdhPublicParams::P256 { alg_sym, .. })
-            | PgpPublicParams::ECDH(PgpEcdhPublicParams::P384 { alg_sym, .. })
-            | PgpPublicParams::ECDH(PgpEcdhPublicParams::P521 { alg_sym, .. })
-            | PgpPublicParams::ECDH(PgpEcdhPublicParams::Brainpool256 { alg_sym, .. })
-            | PgpPublicParams::ECDH(PgpEcdhPublicParams::Brainpool384 { alg_sym, .. })
-            | PgpPublicParams::ECDH(PgpEcdhPublicParams::Brainpool512 { alg_sym, .. })
-            | PgpPublicParams::ECDH(PgpEcdhPublicParams::Unsupported { alg_sym, .. }) => {
-                Ok(SymmetricKeyAlgorithm { inner: *alg_sym })
-            }
+            PgpPublicParams::ECDH(params) => Ok(SymmetricKeyAlgorithm {
+                inner: params.alg_sym,
+            }),
             _ => Err(unsupported_public_params("ecdh")),
         }
     }
 
     #[getter]
-    fn ecdh_kdf_type(slf: PyRef<'_, Self>) -> PyResult<String> {
+    fn ecdh_kdf_type(slf: PyRef<'_, Self>) -> PyResult<EcdhKdfType> {
         let base = public_params_base(slf);
         match &base.inner {
-            PgpPublicParams::ECDH(PgpEcdhPublicParams::Curve25519Legacy {
-                ecdh_kdf_type, ..
-            }) => Ok(normalized_algorithm_name(ecdh_kdf_type)),
-            PgpPublicParams::ECDH(_) => Ok("native".to_string()),
+            PgpPublicParams::ECDH(params) => Ok(EcdhKdfType {
+                inner: params.ecdh_kdf_type,
+            }),
             _ => Err(unsupported_public_params("ecdh")),
         }
     }
@@ -693,5 +803,18 @@ impl UnknownPublicParams {
             PgpPublicParams::Unknown { data } => Ok(data.to_vec()),
             _ => Err(unsupported_public_params("unknown")),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn be_bytes_drops_the_padding_of_a_wider_integer() {
+        let padded = BoxedUint::from_be_slice(&[0x01, 0x02, 0x03], 128).unwrap();
+
+        assert_eq!(padded.to_be_bytes().len(), 16);
+        assert_eq!(be_bytes(&padded), [0x01, 0x02, 0x03]);
     }
 }

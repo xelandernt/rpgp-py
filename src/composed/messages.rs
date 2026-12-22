@@ -14,8 +14,9 @@ use pgp::{
     types::{Fingerprint as PgpFingerprint, VerifyingKey},
 };
 use pyo3::types::PyAny;
-use rand::{CryptoRng, RngCore};
+use rand::{TryCryptoRng, TryRng};
 use std::{
+    convert::Infallible,
     fs::{self, File},
     io::{BufReader, Read},
     path::PathBuf,
@@ -140,42 +141,39 @@ struct PythonCryptoRng<'py> {
     rng: Py<PyAny>,
 }
 
-impl RngCore for PythonCryptoRng<'_> {
-    fn next_u32(&mut self) -> u32 {
+impl TryRng for PythonCryptoRng<'_> {
+    type Error = Infallible;
+
+    fn try_next_u32(&mut self) -> Result<u32, Self::Error> {
         let mut bytes = [0; 4];
-        self.fill_bytes(&mut bytes);
-        u32::from_le_bytes(bytes)
+        self.try_fill_bytes(&mut bytes)?;
+        Ok(u32::from_le_bytes(bytes))
     }
 
-    fn next_u64(&mut self) -> u64 {
+    fn try_next_u64(&mut self) -> Result<u64, Self::Error> {
         let mut bytes = [0; 8];
-        self.fill_bytes(&mut bytes);
-        u64::from_le_bytes(bytes)
+        self.try_fill_bytes(&mut bytes)?;
+        Ok(u64::from_le_bytes(bytes))
     }
 
-    fn fill_bytes(&mut self, dest: &mut [u8]) {
-        self.try_fill_bytes(dest)
-            .expect("python rng randbytes(n) failed");
-    }
-
-    fn try_fill_bytes(&mut self, dest: &mut [u8]) -> Result<(), rand::Error> {
+    fn try_fill_bytes(&mut self, dest: &mut [u8]) -> Result<(), Self::Error> {
         let bytes = self
             .rng
             .bind(self.py)
             .call_method1("randbytes", (dest.len(),))
             .and_then(|value| value.extract::<Vec<u8>>())
-            .map_err(|error| rand::Error::new(std::io::Error::other(error.to_string())))?;
-        if bytes.len() != dest.len() {
-            return Err(rand::Error::new(std::io::Error::other(
-                "python rng returned the wrong number of bytes",
-            )));
-        }
+            .expect("python rng randbytes(n) failed");
+        assert_eq!(
+            bytes.len(),
+            dest.len(),
+            "python rng returned the wrong number of bytes"
+        );
         dest.copy_from_slice(&bytes);
         Ok(())
     }
 }
 
-impl CryptoRng for PythonCryptoRng<'_> {}
+impl TryCryptoRng for PythonCryptoRng<'_> {}
 
 impl OwnedVerifier {
     fn verify_signature_reader<R>(&self, signature: &PgpSignature, data: R) -> PyResult<()>
@@ -988,10 +986,10 @@ impl DetachedSignature {
         let password = password_from_option(password);
         let hash_algorithm = hash_algorithm.0;
         let signer = secret_signer_from_python(py, key)?;
-        let rng = PythonCryptoRng { py, rng };
+        let mut rng = PythonCryptoRng { py, rng };
         let inner = match signer {
             SecretSigner::Certificate(signer) => PgpDetachedSignature::sign_binary_data(
-                rng,
+                &mut rng,
                 &signer.primary_key,
                 &password,
                 hash_algorithm,
@@ -999,7 +997,7 @@ impl DetachedSignature {
             )
             .map_err(to_py_err),
             SecretSigner::Subkey(subkey) => PgpDetachedSignature::sign_binary_data(
-                rng,
+                &mut rng,
                 &subkey.key,
                 &password,
                 hash_algorithm,
@@ -1026,10 +1024,10 @@ impl DetachedSignature {
         let password = password_from_option(password);
         let hash_algorithm = hash_algorithm.0;
         let signer = secret_signer_from_python(py, key)?;
-        let rng = PythonCryptoRng { py, rng };
+        let mut rng = PythonCryptoRng { py, rng };
         let inner = match signer {
             SecretSigner::Certificate(signer) => PgpDetachedSignature::sign_text_data(
-                rng,
+                &mut rng,
                 &signer.primary_key,
                 &password,
                 hash_algorithm,
@@ -1037,7 +1035,7 @@ impl DetachedSignature {
             )
             .map_err(to_py_err),
             SecretSigner::Subkey(subkey) => PgpDetachedSignature::sign_text_data(
-                rng,
+                &mut rng,
                 &subkey.key,
                 &password,
                 hash_algorithm,
@@ -1272,7 +1270,7 @@ mod tests {
         composed::{MessageBuilder as PgpMessageBuilder, SubpacketConfig},
         packet::Subpacket,
     };
-    use rand::thread_rng;
+    use rand::rng;
 
     fn generate_signing_subkey_certificate() -> (PgpSignedSecretKey, PgpSignedPublicKey) {
         let params = PgpSecretKeyParamsBuilder::default()
@@ -1290,7 +1288,7 @@ mod tests {
             )
             .build()
             .unwrap();
-        let secret_key = params.generate(thread_rng()).unwrap();
+        let secret_key = params.generate(&mut rng()).unwrap();
         let public_key = PgpSignedPublicKey::from(secret_key.clone());
         (secret_key, public_key)
     }
@@ -1300,7 +1298,7 @@ mod tests {
         let (secret_key, public_key) = generate_signing_subkey_certificate();
         let signing_subkey = &secret_key.secret_subkeys[0].key;
         let signature = PgpDetachedSignature::sign_binary_data(
-            thread_rng(),
+            &mut rng(),
             signing_subkey,
             &Password::empty(),
             PgpHashAlgorithm::Sha256,
@@ -1325,7 +1323,7 @@ mod tests {
         let (secret_key, public_key) = generate_signing_subkey_certificate();
         let signing_subkey = &secret_key.secret_subkeys[0].key;
         let signature = PgpDetachedSignature::sign_binary_data_with_subpackets(
-            thread_rng(),
+            &mut rng(),
             signing_subkey,
             &Password::empty(),
             PgpHashAlgorithm::Sha256,
@@ -1353,7 +1351,7 @@ mod tests {
         let signing_subkey = &secret_key.secret_subkeys[0].key;
         let mut builder = PgpMessageBuilder::from_bytes("", b"payload".as_slice());
         builder.sign(signing_subkey, Password::empty(), PgpHashAlgorithm::Sha256);
-        let signed_message = builder.to_vec(&mut thread_rng()).unwrap();
+        let signed_message = builder.to_vec(&mut rng()).unwrap();
         let mut message = parse_message(&signed_message).unwrap().0;
         message.as_data_vec().unwrap();
 

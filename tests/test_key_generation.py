@@ -1,6 +1,7 @@
+import operator
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any, Final, Literal, NamedTuple
+from typing import Any, Final, Literal, NamedTuple, cast
 
 import pytest
 
@@ -15,14 +16,19 @@ from openpgp.composed import (
     SubkeyParamsBuilder,
 )
 from openpgp.crypto.aead import AeadAlgorithm
+from openpgp.crypto.ecc_curve import ECCCurve
 from openpgp.crypto.hash import HashAlgorithm
 from openpgp.crypto.public_key import PublicKeyAlgorithm
 from openpgp.crypto.sym import SymmetricKeyAlgorithm
-from openpgp.packet import Signature, SignatureType
+from openpgp.errors import Error
+from openpgp.packet import Packet, PublicKey, Signature, SignatureType
 from openpgp.packet import UserAttribute
 from openpgp.types import (
     CompressionAlgorithm,
+    EcdhKdfType,
     EcdhPublicParams,
+    EcdhPublicParamsCurve,
+    EcdsaPublicParams,
     KeyVersion,
     MlDsa65Ed25519PublicParams,
     MlDsa87Ed448PublicParams,
@@ -30,6 +36,7 @@ from openpgp.types import (
     MlKem1024X448PublicParams,
     PacketHeaderVersion,
     PublicParams,
+    RsaPublicParams,
     S2kParams,
     SlhDsaShake128fPublicParams,
     SlhDsaShake128sPublicParams,
@@ -1845,3 +1852,317 @@ def test_builders_reject_unsupported_key_versions(version: Any) -> None:
         SecretKeyParamsBuilder().version(version)
     with pytest.raises(ValueError, match="unsupported key version"):
         SubkeyParamsBuilder().version(version)
+
+
+def _generate_ecc_key(curve: Any, version: KeyVersionNumber) -> SignedSecretKey:
+    return (
+        SecretKeyParamsBuilder()
+        .version(version)
+        .key_type(KeyType.ecdsa(curve))
+        .can_certify(True)
+        .can_sign(True)
+        .primary_user_id("ecc")
+        .subkey(
+            SubkeyParamsBuilder()
+            .version(version)
+            .key_type(KeyType.ecdh(curve))
+            .can_encrypt(EncryptionCaps.all())
+            .build()
+        )
+        .build()
+        .generate()
+    )
+
+
+@pytest.mark.parametrize("version", [4, 6])
+@pytest.mark.parametrize(
+    ("curve", "hash_algorithm", "field_size"),
+    [
+        (ECCCurve.BrainpoolP256r1, HashAlgorithm.Sha256, 32),
+        (ECCCurve.BrainpoolP384r1, HashAlgorithm.Sha384, 48),
+    ],
+)
+def test_brainpool_keys_generate_sign_and_encrypt(
+    curve: ECCCurve,
+    hash_algorithm: HashAlgorithm,
+    field_size: int,
+    version: KeyVersionNumber,
+) -> None:
+    secret_key = _generate_ecc_key(curve, version)
+    public_key = secret_key.to_public_key()
+    secret_key.verify_bindings()
+    public_key.verify_bindings()
+
+    signing_params = public_key.public_params
+    assert isinstance(signing_params, EcdsaPublicParams)
+    assert signing_params.curve == curve.value
+    assert signing_params.is_supported is True
+    assert signing_params.field_size() == field_size
+    assert signing_params.opaque is None
+    assert signing_params.key is not None
+    assert len(signing_params.key) == 1 + 2 * field_size
+
+    encryption_params = public_key.public_subkeys[0].key.public_params
+    assert isinstance(encryption_params, EcdhPublicParams)
+    assert encryption_params.is_supported is True
+    assert encryption_params.curve_params.curve() == curve
+    assert encryption_params.curve_params.opaque is None
+    assert encryption_params.p is not None
+    assert len(encryption_params.p) == 1 + 2 * field_size
+    assert encryption_params.ecdh_kdf_type == EcdhKdfType.Native
+
+    signed = _sign_message(b"payload", secret_key, hash_algorithm=hash_algorithm)
+    message, _ = Message.from_armor(signed)
+    message.verify(public_key)
+
+    for builder in (
+        MessageBuilder.from_bytes("", b"secret").seipd_v1("aes256"),
+        MessageBuilder.from_bytes("", b"secret").seipd_v2("aes256", "ocb"),
+    ):
+        encrypted = builder.encrypt_to_key(public_key.public_subkeys[0]).to_vec()
+        decrypted = Message.from_bytes(encrypted).decrypt("", secret_key)
+        assert decrypted.as_data_vec() == b"secret"
+
+    reparsed, _ = SignedSecretKey.from_armor(secret_key.to_armored())
+    reparsed_params = reparsed.to_public_key().public_subkeys[0].key.public_params
+    assert isinstance(reparsed_params, EcdhPublicParams)
+    assert reparsed_params.curve_params == encryption_params.curve_params
+
+
+def test_brainpool_p512_is_not_supported_for_key_generation() -> None:
+    with pytest.raises(Error, match="brainpoolP512r1 is not supported"):
+        _generate_ecc_key("brainpoolp512r1", 4)
+
+
+@pytest.mark.parametrize(
+    ("curve", "field_size"),
+    [("p256", 32), ("p384", 48), ("p521", 66)],
+)
+def test_ecdsa_public_params_report_the_field_size(curve: str, field_size: int) -> None:
+    public_params = _generate_ecc_key(curve, 4).to_public_key().public_params
+
+    assert isinstance(public_params, EcdsaPublicParams)
+    assert public_params.field_size() == field_size
+    assert public_params.field_size() == public_params.secret_key_length
+
+
+def test_ecdh_public_params_expose_curve_params_and_kdf_type() -> None:
+    secret_key = (
+        build_modern_signing_key(4)
+        .subkey(
+            SubkeyParamsBuilder()
+            .version(4)
+            .key_type(KeyType.ecdh("curve25519"))
+            .can_encrypt(EncryptionCaps.all())
+            .build()
+        )
+        .build()
+        .generate()
+    )
+    params = secret_key.to_public_key().public_subkeys[0].key.public_params
+    assert isinstance(params, EcdhPublicParams)
+
+    curve_params = params.curve_params
+    assert isinstance(curve_params, EcdhPublicParamsCurve)
+    assert curve_params.curve() == ECCCurve.Curve25519Legacy
+    assert curve_params.p == params.p
+    assert curve_params.p is not None
+    assert len(curve_params.p) == 32
+    assert curve_params.opaque is None
+    assert params.opaque is None
+    assert curve_params == params.curve_params
+    assert len({curve_params, params.curve_params}) == 1
+    assert repr(curve_params) == "EcdhPublicParamsCurve(curve='curve25519')"
+
+    other = _generate_ecc_key("p256", 4).to_public_key().public_subkeys[0]
+    other_params = other.key.public_params
+    assert isinstance(other_params, EcdhPublicParams)
+    assert other_params.curve_params != curve_params
+
+    kdf_type = params.ecdh_kdf_type
+    assert kdf_type == EcdhKdfType.Native
+    assert kdf_type.value == str(kdf_type) == "native"
+    assert int(kdf_type) == kdf_type.id == 1
+    assert repr(kdf_type) == "EcdhKdfType('native')"
+    assert len({kdf_type, EcdhKdfType.Native}) == 1
+    assert kdf_type != "native"
+    with pytest.raises(TypeError):
+        operator.lt(cast(Any, kdf_type), cast(Any, EcdhKdfType.Native))
+    assert params.kdf_type == other_params.kdf_type == "native"
+
+
+def _public_key_packets(version: KeyVersionNumber) -> tuple[list[Packet], list[Packet]]:
+    public_key = (
+        build_modern_signing_key(version)
+        .subkey(
+            SubkeyParamsBuilder()
+            .version(version)
+            .key_type(KeyType.x25519())
+            .can_encrypt(EncryptionCaps.all())
+            .build()
+        )
+        .build()
+        .generate()
+        .to_public_key()
+    )
+    packets = Packet.from_bytes_many(public_key.to_bytes())
+    subkey_index = next(
+        index for index, packet in enumerate(packets) if packet.kind == "public-subkey"
+    )
+    return packets[:subkey_index], packets[subkey_index:]
+
+
+def test_public_subkey_that_fails_to_parse_is_skipped() -> None:
+    primary_packets, subkey_packets = _public_key_packets(4)
+    subkey = bytearray(subkey_packets[0].to_bytes())
+    assert subkey[0] == 0xCE
+    subkey[2] = 9
+
+    with pytest.raises(Error, match="Invalid public subkey packet") as error:
+        Packet.from_bytes(bytes(subkey))
+    assert error.value.code == "PARSING"
+
+    public_key = SignedPublicKey.from_bytes(
+        b"".join(packet.to_bytes() for packet in primary_packets)
+        + bytes(subkey)
+        + b"".join(packet.to_bytes() for packet in subkey_packets[1:])
+    )
+    assert public_key.public_subkeys == []
+    assert public_key.user_ids == ["Me-X <me-25519-rfc9580@mail.com>"]
+
+
+def test_v4_primary_key_rejects_a_v6_subkey() -> None:
+    v4_primary_packets, _ = _public_key_packets(4)
+    _, v6_subkey_packets = _public_key_packets(6)
+    mixed = b"".join(
+        packet.to_bytes() for packet in [*v4_primary_packets, *v6_subkey_packets]
+    )
+
+    with pytest.raises(Error, match="Illegal public subkey V6 in v4 key"):
+        SignedPublicKey.from_bytes(mixed)
+
+
+def test_rsa_public_params_expose_minimal_big_endian_integers() -> None:
+    public_key = (
+        SecretKeyParamsBuilder()
+        .version(4)
+        .key_type(KeyType.rsa(2048))
+        .can_certify(True)
+        .can_sign(True)
+        .primary_user_id("rsa")
+        .generate()
+        .to_public_key()
+    )
+    params = public_key.public_params
+
+    assert isinstance(params, RsaPublicParams)
+    assert params.rsa_bits == 2048
+    assert len(params.key.n) == 256
+    assert int.from_bytes(params.key.n, "big").bit_length() == 2048
+    assert params.key.e == b"\x01\x00\x01"
+
+
+@pytest.mark.parametrize(
+    ("fixture", "curve", "field_size"),
+    [
+        ("brainpool/ecdsa-bp256.pub.asc", ECCCurve.BrainpoolP256r1, 32),
+        ("brainpool/ecdsa-bp384.pub.asc", ECCCurve.BrainpoolP384r1, 48),
+    ],
+)
+def test_brainpool_keys_from_rpgp_fixtures_parse_and_verify(
+    fixture: str, curve: ECCCurve, field_size: int
+) -> None:
+    public_key, _ = SignedPublicKey.from_armor(read_fixture_text(fixture))
+    public_key.verify_bindings()
+
+    signing_params = public_key.public_params
+    assert isinstance(signing_params, EcdsaPublicParams)
+    assert signing_params.curve == curve.value
+    assert signing_params.is_supported is True
+    assert signing_params.field_size() == field_size
+    assert signing_params.opaque is None
+    assert signing_params.key is not None
+    assert len(signing_params.key) == 1 + 2 * field_size
+
+    encryption_params = public_key.public_subkeys[0].key.public_params
+    assert isinstance(encryption_params, EcdhPublicParams)
+    assert encryption_params.is_supported is True
+    assert encryption_params.curve_params.curve() == curve
+    assert encryption_params.p is not None
+    assert len(encryption_params.p) == 1 + 2 * field_size
+
+
+def test_ecdh_key_on_an_unknown_curve_exposes_opaque_params() -> None:
+    secret_key, _ = SignedSecretKey.from_armor(
+        read_fixture_text("ecdh-unknown-oid.sec.asc")
+    )
+    secret_key.verify_bindings()
+    params = secret_key.secret_subkeys[0].key.public_params
+
+    assert isinstance(params, EcdhPublicParams)
+    assert params.is_supported is False
+    assert params.curve is None
+    assert params.p is None
+    assert params.opaque is not None
+    assert params.curve_params.p is None
+    assert params.curve_params.opaque == params.opaque
+    assert params.curve_params == params.curve_params
+    assert len({params.curve_params, params.curve_params}) == 1
+    assert repr(params.curve_params) == "EcdhPublicParamsCurve(curve='unknown')"
+    assert params.ecdh_kdf_type == EcdhKdfType.Native
+
+
+def test_ecdsa_key_on_an_unsupported_curve_has_no_field_size() -> None:
+    oid = ECCCurve.BrainpoolP512r1.oid()
+    point = b"\x04" + bytes(range(1, 129))
+    point_mpi = (len(point) * 8 - 5).to_bytes(2, "big") + point
+    body = (
+        b"\x04"
+        + FIXED_PRIMARY_CREATED_AT.to_bytes(4, "big")
+        + bytes([19, len(oid)])
+        + oid
+        + point_mpi
+    )
+    packet = Packet.from_bytes(bytes([0xC6, len(body)]) + body)
+    public_key = packet.value
+    assert isinstance(public_key, PublicKey)
+    params = public_key.public_params
+
+    assert isinstance(params, EcdsaPublicParams)
+    assert params.curve == "brainpoolp512r1"
+    assert params.is_supported is False
+    assert params.field_size() is None
+    assert params.key is None
+    assert params.opaque == point_mpi
+
+
+def test_v4_secret_key_rejects_a_v6_secret_subkey() -> None:
+    def secret_packets(version: KeyVersionNumber) -> tuple[list[Packet], list[Packet]]:
+        secret_key = (
+            build_modern_signing_key(version)
+            .subkey(
+                SubkeyParamsBuilder()
+                .version(version)
+                .key_type(KeyType.x25519())
+                .can_encrypt(EncryptionCaps.all())
+                .build()
+            )
+            .build()
+            .generate()
+        )
+        packets = Packet.from_bytes_many(secret_key.to_bytes())
+        subkey_index = next(
+            index
+            for index, packet in enumerate(packets)
+            if packet.kind == "secret-subkey"
+        )
+        return packets[:subkey_index], packets[subkey_index:]
+
+    v4_primary_packets, _ = secret_packets(4)
+    _, v6_subkey_packets = secret_packets(6)
+    mixed = b"".join(
+        packet.to_bytes() for packet in [*v4_primary_packets, *v6_subkey_packets]
+    )
+
+    with pytest.raises(Error, match="Illegal secret subkey V6 in v4 key"):
+        SignedSecretKey.from_bytes(mixed)

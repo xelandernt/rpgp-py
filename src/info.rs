@@ -257,87 +257,22 @@ pub(crate) fn public_params_info_from_params(params: &PgpPublicParams) -> Public
 
     match params {
         PgpPublicParams::RSA(params) => {
-            info.rsa_bits = u32::try_from(params.key.n().bits()).ok();
+            info.rsa_bits = Some(params.key.n().bit_width());
         }
         PgpPublicParams::DSA(params) => {
-            info.dsa_bits = u32::try_from(params.key.components().p().bits()).ok();
+            info.dsa_bits = Some(params.key.components().p().bit_width());
         }
-        PgpPublicParams::ECDSA(params) => match params {
-            PgpEcdsaPublicParams::P256 { .. } => {
-                set_curve_metadata(&mut info, &PgpEccCurve::P256);
-                info.is_supported = Some(true);
-            }
-            PgpEcdsaPublicParams::P384 { .. } => {
-                set_curve_metadata(&mut info, &PgpEccCurve::P384);
-                info.is_supported = Some(true);
-            }
-            PgpEcdsaPublicParams::P521 { .. } => {
-                set_curve_metadata(&mut info, &PgpEccCurve::P521);
-                info.is_supported = Some(true);
-            }
-            PgpEcdsaPublicParams::Secp256k1 { .. } => {
-                set_curve_metadata(&mut info, &PgpEccCurve::Secp256k1);
-                info.is_supported = Some(true);
-            }
-            PgpEcdsaPublicParams::Unsupported { curve, .. } => {
-                set_curve_metadata(&mut info, curve);
-                info.is_supported = Some(false);
-            }
-        },
-        PgpPublicParams::ECDH(params) => match params {
-            PgpEcdhPublicParams::Curve25519Legacy {
-                hash,
-                alg_sym,
-                ecdh_kdf_type,
-                ..
-            } => {
-                set_curve_metadata(&mut info, &PgpEccCurve::Curve25519Legacy);
-                info.is_supported = Some(true);
-                info.kdf_hash_algorithm = Some(normalized_algorithm_name(hash));
-                info.kdf_symmetric_algorithm = Some(normalized_algorithm_name(alg_sym));
-                info.kdf_type = Some(normalized_algorithm_name(ecdh_kdf_type));
-            }
-            PgpEcdhPublicParams::P256 { hash, alg_sym, .. } => {
-                set_curve_metadata(&mut info, &PgpEccCurve::P256);
-                info.is_supported = Some(true);
-                info.kdf_hash_algorithm = Some(normalized_algorithm_name(hash));
-                info.kdf_symmetric_algorithm = Some(normalized_algorithm_name(alg_sym));
-            }
-            PgpEcdhPublicParams::P384 { hash, alg_sym, .. } => {
-                set_curve_metadata(&mut info, &PgpEccCurve::P384);
-                info.is_supported = Some(true);
-                info.kdf_hash_algorithm = Some(normalized_algorithm_name(hash));
-                info.kdf_symmetric_algorithm = Some(normalized_algorithm_name(alg_sym));
-            }
-            PgpEcdhPublicParams::P521 { hash, alg_sym, .. } => {
-                set_curve_metadata(&mut info, &PgpEccCurve::P521);
-                info.is_supported = Some(true);
-                info.kdf_hash_algorithm = Some(normalized_algorithm_name(hash));
-                info.kdf_symmetric_algorithm = Some(normalized_algorithm_name(alg_sym));
-            }
-            PgpEcdhPublicParams::Brainpool256 { hash, alg_sym, .. } => {
-                set_curve_metadata(&mut info, &PgpEccCurve::BrainpoolP256r1);
-                info.is_supported = Some(true);
-                info.kdf_hash_algorithm = Some(normalized_algorithm_name(hash));
-                info.kdf_symmetric_algorithm = Some(normalized_algorithm_name(alg_sym));
-            }
-            PgpEcdhPublicParams::Brainpool384 { hash, alg_sym, .. } => {
-                set_curve_metadata(&mut info, &PgpEccCurve::BrainpoolP384r1);
-                info.is_supported = Some(true);
-                info.kdf_hash_algorithm = Some(normalized_algorithm_name(hash));
-                info.kdf_symmetric_algorithm = Some(normalized_algorithm_name(alg_sym));
-            }
-            PgpEcdhPublicParams::Brainpool512 { hash, alg_sym, .. } => {
-                set_curve_metadata(&mut info, &PgpEccCurve::BrainpoolP512r1);
-                info.is_supported = Some(true);
-                info.kdf_hash_algorithm = Some(normalized_algorithm_name(hash));
-                info.kdf_symmetric_algorithm = Some(normalized_algorithm_name(alg_sym));
-            }
-            PgpEcdhPublicParams::Unsupported { curve, .. } => {
-                set_curve_metadata(&mut info, curve);
-                info.is_supported = Some(false);
-            }
-        },
+        PgpPublicParams::ECDSA(params) => {
+            set_curve_metadata(&mut info, &params.curve());
+            info.is_supported = Some(params.is_supported());
+        }
+        PgpPublicParams::ECDH(params) => {
+            set_curve_metadata(&mut info, &params.curve_params.curve());
+            info.is_supported = Some(params.is_supported());
+            info.kdf_hash_algorithm = Some(normalized_algorithm_name(params.hash));
+            info.kdf_symmetric_algorithm = Some(normalized_algorithm_name(params.alg_sym));
+            info.kdf_type = Some(normalized_algorithm_name(params.ecdh_kdf_type));
+        }
         PgpPublicParams::EdDSALegacy(params) => match params {
             PgpEddsaLegacyPublicParams::Ed25519 { .. } => {
                 set_curve_metadata(&mut info, &PgpEccCurve::Ed25519Legacy);

@@ -21,7 +21,7 @@ fn sign_message_with_signers(
         signer.apply_message_signature(&mut builder, password, hash_algorithm);
     }
     builder
-        .to_armored_string(rand::thread_rng(), PgpArmorOptions::default())
+        .to_armored_string(&mut rand::rng(), PgpArmorOptions::default())
         .map_err(to_py_err)
 }
 
@@ -141,15 +141,15 @@ pub(crate) fn encrypt_session_key_with_password_inner(
         EncryptionVersion::SeipdV1 => PgpSymKeyEncryptedSessionKey::encrypt_v4(
             &password,
             &session_key,
-            PgpStringToKey::new_default(rand::thread_rng()),
+            PgpStringToKey::new_default(&mut rand::rng()),
             symmetric_algorithm,
         )
         .map_err(to_py_err),
         EncryptionVersion::SeipdV2 => PgpSymKeyEncryptedSessionKey::encrypt_v6(
-            rand::thread_rng(),
+            &mut rand::rng(),
             &password,
             &session_key,
-            PgpStringToKey::new_default(rand::thread_rng()),
+            PgpStringToKey::new_default(&mut rand::rng()),
             symmetric_algorithm,
             aead_algorithm,
         )
@@ -252,7 +252,7 @@ pub(crate) fn encrypt_message_to_recipient_bytes(
         EncryptionVersion::SeipdV1 => {
             let mut builder =
                 PgpMessageBuilder::from_reader(file_name.to_string(), Cursor::new(data.to_vec()))
-                    .seipd_v1(rand::thread_rng(), symmetric_algorithm);
+                    .seipd_v1(&mut rand::rng(), symmetric_algorithm);
             if let Some(compression) = compression {
                 builder.compression(compression);
             }
@@ -265,13 +265,13 @@ pub(crate) fn encrypt_message_to_recipient_bytes(
                     .map_err(to_py_err)?;
             }
             recipient.encrypt_to_message_builder_v1(&mut builder, anonymous_recipient)?;
-            builder.to_vec(rand::thread_rng()).map_err(to_py_err)
+            builder.to_vec(&mut rand::rng()).map_err(to_py_err)
         }
         EncryptionVersion::SeipdV2 => {
             let mut builder =
                 PgpMessageBuilder::from_reader(file_name.to_string(), Cursor::new(data.to_vec()))
                     .seipd_v2(
-                        rand::thread_rng(),
+                        &mut rand::rng(),
                         symmetric_algorithm,
                         aead_algorithm,
                         PgpChunkSize::default(),
@@ -288,7 +288,7 @@ pub(crate) fn encrypt_message_to_recipient_bytes(
                     .map_err(to_py_err)?;
             }
             recipient.encrypt_to_message_builder_v2(&mut builder, anonymous_recipient)?;
-            builder.to_vec(rand::thread_rng()).map_err(to_py_err)
+            builder.to_vec(&mut rand::rng()).map_err(to_py_err)
         }
     }
 }
@@ -329,7 +329,7 @@ pub(crate) fn encrypt_message_to_recipient(
         EncryptionVersion::SeipdV1 => {
             let mut builder =
                 PgpMessageBuilder::from_reader(file_name.to_string(), Cursor::new(data.to_vec()))
-                    .seipd_v1(rand::thread_rng(), symmetric_algorithm);
+                    .seipd_v1(&mut rand::rng(), symmetric_algorithm);
             if let Some(compression) = compression {
                 builder.compression(compression);
             }
@@ -343,14 +343,14 @@ pub(crate) fn encrypt_message_to_recipient(
             }
             recipient.encrypt_to_message_builder_v1(&mut builder, anonymous_recipient)?;
             builder
-                .to_armored_string(rand::thread_rng(), PgpArmorOptions::default())
+                .to_armored_string(&mut rand::rng(), PgpArmorOptions::default())
                 .map_err(to_py_err)
         }
         EncryptionVersion::SeipdV2 => {
             let mut builder =
                 PgpMessageBuilder::from_reader(file_name.to_string(), Cursor::new(data.to_vec()))
                     .seipd_v2(
-                        rand::thread_rng(),
+                        &mut rand::rng(),
                         symmetric_algorithm,
                         aead_algorithm,
                         PgpChunkSize::default(),
@@ -368,7 +368,7 @@ pub(crate) fn encrypt_message_to_recipient(
             }
             recipient.encrypt_to_message_builder_v2(&mut builder, anonymous_recipient)?;
             builder
-                .to_armored_string(rand::thread_rng(), PgpArmorOptions::default())
+                .to_armored_string(&mut rand::rng(), PgpArmorOptions::default())
                 .map_err(to_py_err)
         }
     }
@@ -413,7 +413,7 @@ pub(crate) fn encrypt_message_to_recipients_bytes(
         EncryptionVersion::SeipdV1 => {
             let mut builder =
                 PgpMessageBuilder::from_reader(file_name.to_string(), Cursor::new(data.to_vec()))
-                    .seipd_v1(rand::thread_rng(), symmetric_algorithm);
+                    .seipd_v1(&mut rand::rng(), symmetric_algorithm);
             if let Some(compression) = compression {
                 builder.compression(compression);
             }
@@ -428,13 +428,13 @@ pub(crate) fn encrypt_message_to_recipients_bytes(
             for recipient in &recipients {
                 recipient.encrypt_to_message_builder_v1(&mut builder, anonymous_recipient)?;
             }
-            builder.to_vec(rand::thread_rng()).map_err(to_py_err)
+            builder.to_vec(&mut rand::rng()).map_err(to_py_err)
         }
         EncryptionVersion::SeipdV2 => {
             let mut builder =
                 PgpMessageBuilder::from_reader(file_name.to_string(), Cursor::new(data.to_vec()))
                     .seipd_v2(
-                        rand::thread_rng(),
+                        &mut rand::rng(),
                         symmetric_algorithm,
                         aead_algorithm,
                         PgpChunkSize::default(),
@@ -453,7 +453,7 @@ pub(crate) fn encrypt_message_to_recipients_bytes(
             for recipient in &recipients {
                 recipient.encrypt_to_message_builder_v2(&mut builder, anonymous_recipient)?;
             }
-            builder.to_vec(rand::thread_rng()).map_err(to_py_err)
+            builder.to_vec(&mut rand::rng()).map_err(to_py_err)
         }
     }
 }
@@ -497,7 +497,7 @@ pub(crate) fn encrypt_message_to_recipients(
         EncryptionVersion::SeipdV1 => {
             let mut builder =
                 PgpMessageBuilder::from_reader(file_name.to_string(), Cursor::new(data.to_vec()))
-                    .seipd_v1(rand::thread_rng(), symmetric_algorithm);
+                    .seipd_v1(&mut rand::rng(), symmetric_algorithm);
             if let Some(compression) = compression {
                 builder.compression(compression);
             }
@@ -513,14 +513,14 @@ pub(crate) fn encrypt_message_to_recipients(
                 recipient.encrypt_to_message_builder_v1(&mut builder, anonymous_recipient)?;
             }
             builder
-                .to_armored_string(rand::thread_rng(), PgpArmorOptions::default())
+                .to_armored_string(&mut rand::rng(), PgpArmorOptions::default())
                 .map_err(to_py_err)
         }
         EncryptionVersion::SeipdV2 => {
             let mut builder =
                 PgpMessageBuilder::from_reader(file_name.to_string(), Cursor::new(data.to_vec()))
                     .seipd_v2(
-                        rand::thread_rng(),
+                        &mut rand::rng(),
                         symmetric_algorithm,
                         aead_algorithm,
                         PgpChunkSize::default(),
@@ -540,7 +540,7 @@ pub(crate) fn encrypt_message_to_recipients(
                 recipient.encrypt_to_message_builder_v2(&mut builder, anonymous_recipient)?;
             }
             builder
-                .to_armored_string(rand::thread_rng(), PgpArmorOptions::default())
+                .to_armored_string(&mut rand::rng(), PgpArmorOptions::default())
                 .map_err(to_py_err)
         }
     }
@@ -579,7 +579,7 @@ pub(crate) fn encrypt_message_with_password_bytes(
         EncryptionVersion::SeipdV1 => {
             let mut builder =
                 PgpMessageBuilder::from_reader(file_name.to_string(), Cursor::new(data.to_vec()))
-                    .seipd_v1(rand::thread_rng(), symmetric_algorithm);
+                    .seipd_v1(&mut rand::rng(), symmetric_algorithm);
             if let Some(compression) = compression {
                 builder.compression(compression);
             }
@@ -592,15 +592,15 @@ pub(crate) fn encrypt_message_with_password_bytes(
                     .map_err(to_py_err)?;
             }
             builder
-                .encrypt_with_password(PgpStringToKey::new_default(rand::thread_rng()), &password)
+                .encrypt_with_password(PgpStringToKey::new_default(&mut rand::rng()), &password)
                 .map_err(to_py_err)?;
-            builder.to_vec(rand::thread_rng()).map_err(to_py_err)
+            builder.to_vec(&mut rand::rng()).map_err(to_py_err)
         }
         EncryptionVersion::SeipdV2 => {
             let mut builder =
                 PgpMessageBuilder::from_reader(file_name.to_string(), Cursor::new(data.to_vec()))
                     .seipd_v2(
-                        rand::thread_rng(),
+                        &mut rand::rng(),
                         symmetric_algorithm,
                         aead_algorithm,
                         PgpChunkSize::default(),
@@ -618,12 +618,12 @@ pub(crate) fn encrypt_message_with_password_bytes(
             }
             builder
                 .encrypt_with_password(
-                    rand::thread_rng(),
-                    PgpStringToKey::new_default(rand::thread_rng()),
+                    &mut rand::rng(),
+                    PgpStringToKey::new_default(&mut rand::rng()),
                     &password,
                 )
                 .map_err(to_py_err)?;
-            builder.to_vec(rand::thread_rng()).map_err(to_py_err)
+            builder.to_vec(&mut rand::rng()).map_err(to_py_err)
         }
     }
 }
@@ -661,7 +661,7 @@ pub(crate) fn encrypt_message_with_password(
         EncryptionVersion::SeipdV1 => {
             let mut builder =
                 PgpMessageBuilder::from_reader(file_name.to_string(), Cursor::new(data.to_vec()))
-                    .seipd_v1(rand::thread_rng(), symmetric_algorithm);
+                    .seipd_v1(&mut rand::rng(), symmetric_algorithm);
             if let Some(compression) = compression {
                 builder.compression(compression);
             }
@@ -674,17 +674,17 @@ pub(crate) fn encrypt_message_with_password(
                     .map_err(to_py_err)?;
             }
             builder
-                .encrypt_with_password(PgpStringToKey::new_default(rand::thread_rng()), &password)
+                .encrypt_with_password(PgpStringToKey::new_default(&mut rand::rng()), &password)
                 .map_err(to_py_err)?;
             builder
-                .to_armored_string(rand::thread_rng(), PgpArmorOptions::default())
+                .to_armored_string(&mut rand::rng(), PgpArmorOptions::default())
                 .map_err(to_py_err)
         }
         EncryptionVersion::SeipdV2 => {
             let mut builder =
                 PgpMessageBuilder::from_reader(file_name.to_string(), Cursor::new(data.to_vec()))
                     .seipd_v2(
-                        rand::thread_rng(),
+                        &mut rand::rng(),
                         symmetric_algorithm,
                         aead_algorithm,
                         PgpChunkSize::default(),
@@ -702,13 +702,13 @@ pub(crate) fn encrypt_message_with_password(
             }
             builder
                 .encrypt_with_password(
-                    rand::thread_rng(),
-                    PgpStringToKey::new_default(rand::thread_rng()),
+                    &mut rand::rng(),
+                    PgpStringToKey::new_default(&mut rand::rng()),
                     &password,
                 )
                 .map_err(to_py_err)?;
             builder
-                .to_armored_string(rand::thread_rng(), PgpArmorOptions::default())
+                .to_armored_string(&mut rand::rng(), PgpArmorOptions::default())
                 .map_err(to_py_err)
         }
     }

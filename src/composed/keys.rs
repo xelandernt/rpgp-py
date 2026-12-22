@@ -460,21 +460,21 @@ impl PublicRecipient {
                 {
                     if anonymous_recipient {
                         builder
-                            .encrypt_to_key_anonymous(rand::thread_rng(), subkey)
+                            .encrypt_to_key_anonymous(&mut rand::rng(), subkey)
                             .map_err(to_py_err)?;
                     } else {
                         builder
-                            .encrypt_to_key(rand::thread_rng(), subkey)
+                            .encrypt_to_key(&mut rand::rng(), subkey)
                             .map_err(to_py_err)?;
                     }
                 } else if recipient.algorithm().can_encrypt() {
                     if anonymous_recipient {
                         builder
-                            .encrypt_to_key_anonymous(rand::thread_rng(), recipient)
+                            .encrypt_to_key_anonymous(&mut rand::rng(), recipient)
                             .map_err(to_py_err)?;
                     } else {
                         builder
-                            .encrypt_to_key(rand::thread_rng(), recipient)
+                            .encrypt_to_key(&mut rand::rng(), recipient)
                             .map_err(to_py_err)?;
                     }
                 } else {
@@ -489,11 +489,11 @@ impl PublicRecipient {
                 }
                 if anonymous_recipient {
                     builder
-                        .encrypt_to_key_anonymous(rand::thread_rng(), subkey)
+                        .encrypt_to_key_anonymous(&mut rand::rng(), subkey)
                         .map_err(to_py_err)?;
                 } else {
                     builder
-                        .encrypt_to_key(rand::thread_rng(), subkey)
+                        .encrypt_to_key(&mut rand::rng(), subkey)
                         .map_err(to_py_err)?;
                 }
             }
@@ -515,21 +515,21 @@ impl PublicRecipient {
                 {
                     if anonymous_recipient {
                         builder
-                            .encrypt_to_key_anonymous(rand::thread_rng(), subkey)
+                            .encrypt_to_key_anonymous(&mut rand::rng(), subkey)
                             .map_err(to_py_err)?;
                     } else {
                         builder
-                            .encrypt_to_key(rand::thread_rng(), subkey)
+                            .encrypt_to_key(&mut rand::rng(), subkey)
                             .map_err(to_py_err)?;
                     }
                 } else if recipient.algorithm().can_encrypt() {
                     if anonymous_recipient {
                         builder
-                            .encrypt_to_key_anonymous(rand::thread_rng(), recipient)
+                            .encrypt_to_key_anonymous(&mut rand::rng(), recipient)
                             .map_err(to_py_err)?;
                     } else {
                         builder
-                            .encrypt_to_key(rand::thread_rng(), recipient)
+                            .encrypt_to_key(&mut rand::rng(), recipient)
                             .map_err(to_py_err)?;
                     }
                 } else {
@@ -544,11 +544,11 @@ impl PublicRecipient {
                 }
                 if anonymous_recipient {
                     builder
-                        .encrypt_to_key_anonymous(rand::thread_rng(), subkey)
+                        .encrypt_to_key_anonymous(&mut rand::rng(), subkey)
                         .map_err(to_py_err)?;
                 } else {
                     builder
-                        .encrypt_to_key(rand::thread_rng(), subkey)
+                        .encrypt_to_key(&mut rand::rng(), subkey)
                         .map_err(to_py_err)?;
                 }
             }
@@ -573,7 +573,7 @@ impl PublicRecipient {
                     match version {
                         EncryptionVersion::SeipdV1 => {
                             PgpPublicKeyEncryptedSessionKey::from_session_key_v3(
-                                rand::thread_rng(),
+                                &mut rand::rng(),
                                 session_key,
                                 symmetric_algorithm,
                                 subkey,
@@ -583,7 +583,7 @@ impl PublicRecipient {
                         }
                         EncryptionVersion::SeipdV2 => {
                             PgpPublicKeyEncryptedSessionKey::from_session_key_v6(
-                                rand::thread_rng(),
+                                &mut rand::rng(),
                                 session_key,
                                 subkey,
                                 anonymous_recipient,
@@ -595,7 +595,7 @@ impl PublicRecipient {
                     match version {
                         EncryptionVersion::SeipdV1 => {
                             PgpPublicKeyEncryptedSessionKey::from_session_key_v3(
-                                rand::thread_rng(),
+                                &mut rand::rng(),
                                 session_key,
                                 symmetric_algorithm,
                                 recipient,
@@ -605,7 +605,7 @@ impl PublicRecipient {
                         }
                         EncryptionVersion::SeipdV2 => {
                             PgpPublicKeyEncryptedSessionKey::from_session_key_v6(
-                                rand::thread_rng(),
+                                &mut rand::rng(),
                                 session_key,
                                 recipient,
                                 anonymous_recipient,
@@ -626,7 +626,7 @@ impl PublicRecipient {
                 match version {
                     EncryptionVersion::SeipdV1 => {
                         PgpPublicKeyEncryptedSessionKey::from_session_key_v3(
-                            rand::thread_rng(),
+                            &mut rand::rng(),
                             session_key,
                             symmetric_algorithm,
                             subkey,
@@ -636,7 +636,7 @@ impl PublicRecipient {
                     }
                     EncryptionVersion::SeipdV2 => {
                         PgpPublicKeyEncryptedSessionKey::from_session_key_v6(
-                            rand::thread_rng(),
+                            &mut rand::rng(),
                             session_key,
                             subkey,
                             anonymous_recipient,
@@ -680,7 +680,7 @@ impl SecretSigner {
     ) -> pgp::errors::Result<PgpSignature> {
         match self {
             Self::Certificate(signer) => PgpDetachedSignature::sign_text_data(
-                rand::thread_rng(),
+                &mut rand::rng(),
                 &signer.primary_key,
                 password,
                 hash_algorithm,
@@ -688,7 +688,7 @@ impl SecretSigner {
             )
             .map(|signature| signature.signature),
             Self::Subkey(subkey) => PgpDetachedSignature::sign_text_data(
-                rand::thread_rng(),
+                &mut rand::rng(),
                 &subkey.key,
                 password,
                 hash_algorithm,

@@ -304,7 +304,7 @@ fn apply_passwords_v2<R: Read>(
     for password_config in passwords {
         let password = Password::from(password_config.password.as_str());
         builder
-            .encrypt_with_password(rand::thread_rng(), password_config.s2k.clone(), &password)
+            .encrypt_with_password(&mut rand::rng(), password_config.s2k.clone(), &password)
             .map_err(to_py_err)?;
     }
     Ok(())
@@ -345,7 +345,7 @@ fn build_binary_message(py: Python<'_>, config: MessageBuilderConfig) -> PyResul
                     signature_type,
                 )?;
                 apply_signatures(&mut builder, &signatures);
-                builder.to_vec(rand::thread_rng()).map_err(to_py_err)
+                builder.to_vec(&mut rand::rng()).map_err(to_py_err)
             }
             EncryptionConfig::SeipdV1 {
                 symmetric_algorithm,
@@ -354,7 +354,7 @@ fn build_binary_message(py: Python<'_>, config: MessageBuilderConfig) -> PyResul
                 passwords,
             } => {
                 let mut builder = PgpMessageBuilder::from_bytes(name, data)
-                    .seipd_v1(rand::thread_rng(), symmetric_algorithm);
+                    .seipd_v1(&mut rand::rng(), symmetric_algorithm);
                 apply_common_builder_options(
                     &mut builder,
                     partial_chunk_size,
@@ -371,7 +371,7 @@ fn build_binary_message(py: Python<'_>, config: MessageBuilderConfig) -> PyResul
                     .map_err(to_py_err)?;
                 apply_recipients_v1(&mut builder, &recipients)?;
                 apply_passwords_v1(&mut builder, &passwords)?;
-                builder.to_vec(rand::thread_rng()).map_err(to_py_err)
+                builder.to_vec(&mut rand::rng()).map_err(to_py_err)
             }
             EncryptionConfig::SeipdV2 {
                 symmetric_algorithm,
@@ -382,7 +382,7 @@ fn build_binary_message(py: Python<'_>, config: MessageBuilderConfig) -> PyResul
                 passwords,
             } => {
                 let mut builder = PgpMessageBuilder::from_bytes(name, data).seipd_v2(
-                    rand::thread_rng(),
+                    &mut rand::rng(),
                     symmetric_algorithm,
                     aead_algorithm,
                     chunk_size,
@@ -403,7 +403,7 @@ fn build_binary_message(py: Python<'_>, config: MessageBuilderConfig) -> PyResul
                     .map_err(to_py_err)?;
                 apply_recipients_v2(&mut builder, &recipients)?;
                 apply_passwords_v2(&mut builder, &passwords)?;
-                builder.to_vec(rand::thread_rng()).map_err(to_py_err)
+                builder.to_vec(&mut rand::rng()).map_err(to_py_err)
             }
         },
         MessageBuilderSource::Reader { name, reader } => {
@@ -419,7 +419,7 @@ fn build_binary_message(py: Python<'_>, config: MessageBuilderConfig) -> PyResul
                         signature_type,
                     )?;
                     apply_signatures(&mut builder, &signatures);
-                    builder.to_vec(rand::thread_rng()).map_err(to_py_err)
+                    builder.to_vec(&mut rand::rng()).map_err(to_py_err)
                 }
                 EncryptionConfig::SeipdV1 {
                     symmetric_algorithm,
@@ -428,7 +428,7 @@ fn build_binary_message(py: Python<'_>, config: MessageBuilderConfig) -> PyResul
                     passwords,
                 } => {
                     let mut builder = PgpMessageBuilder::from_reader(name, reader)
-                        .seipd_v1(rand::thread_rng(), symmetric_algorithm);
+                        .seipd_v1(&mut rand::rng(), symmetric_algorithm);
                     apply_common_builder_options(
                         &mut builder,
                         partial_chunk_size,
@@ -445,7 +445,7 @@ fn build_binary_message(py: Python<'_>, config: MessageBuilderConfig) -> PyResul
                         .map_err(to_py_err)?;
                     apply_recipients_v1(&mut builder, &recipients)?;
                     apply_passwords_v1(&mut builder, &passwords)?;
-                    builder.to_vec(rand::thread_rng()).map_err(to_py_err)
+                    builder.to_vec(&mut rand::rng()).map_err(to_py_err)
                 }
                 EncryptionConfig::SeipdV2 {
                     symmetric_algorithm,
@@ -456,7 +456,7 @@ fn build_binary_message(py: Python<'_>, config: MessageBuilderConfig) -> PyResul
                     passwords,
                 } => {
                     let mut builder = PgpMessageBuilder::from_reader(name, reader).seipd_v2(
-                        rand::thread_rng(),
+                        &mut rand::rng(),
                         symmetric_algorithm,
                         aead_algorithm,
                         chunk_size,
@@ -477,7 +477,7 @@ fn build_binary_message(py: Python<'_>, config: MessageBuilderConfig) -> PyResul
                         .map_err(to_py_err)?;
                     apply_recipients_v2(&mut builder, &recipients)?;
                     apply_passwords_v2(&mut builder, &passwords)?;
-                    builder.to_vec(rand::thread_rng()).map_err(to_py_err)
+                    builder.to_vec(&mut rand::rng()).map_err(to_py_err)
                 }
             }
         }
@@ -492,7 +492,7 @@ fn build_binary_message(py: Python<'_>, config: MessageBuilderConfig) -> PyResul
                     signature_type,
                 )?;
                 apply_signatures(&mut builder, &signatures);
-                builder.to_vec(rand::thread_rng()).map_err(to_py_err)
+                builder.to_vec(&mut rand::rng()).map_err(to_py_err)
             }
             EncryptionConfig::SeipdV1 {
                 symmetric_algorithm,
@@ -501,7 +501,7 @@ fn build_binary_message(py: Python<'_>, config: MessageBuilderConfig) -> PyResul
                 passwords,
             } => {
                 let mut builder = PgpMessageBuilder::from_file(path)
-                    .seipd_v1(rand::thread_rng(), symmetric_algorithm);
+                    .seipd_v1(&mut rand::rng(), symmetric_algorithm);
                 apply_common_builder_options(
                     &mut builder,
                     partial_chunk_size,
@@ -518,7 +518,7 @@ fn build_binary_message(py: Python<'_>, config: MessageBuilderConfig) -> PyResul
                     .map_err(to_py_err)?;
                 apply_recipients_v1(&mut builder, &recipients)?;
                 apply_passwords_v1(&mut builder, &passwords)?;
-                builder.to_vec(rand::thread_rng()).map_err(to_py_err)
+                builder.to_vec(&mut rand::rng()).map_err(to_py_err)
             }
             EncryptionConfig::SeipdV2 {
                 symmetric_algorithm,
@@ -529,7 +529,7 @@ fn build_binary_message(py: Python<'_>, config: MessageBuilderConfig) -> PyResul
                 passwords,
             } => {
                 let mut builder = PgpMessageBuilder::from_file(path).seipd_v2(
-                    rand::thread_rng(),
+                    &mut rand::rng(),
                     symmetric_algorithm,
                     aead_algorithm,
                     chunk_size,
@@ -550,7 +550,7 @@ fn build_binary_message(py: Python<'_>, config: MessageBuilderConfig) -> PyResul
                     .map_err(to_py_err)?;
                 apply_recipients_v2(&mut builder, &recipients)?;
                 apply_passwords_v2(&mut builder, &passwords)?;
-                builder.to_vec(rand::thread_rng()).map_err(to_py_err)
+                builder.to_vec(&mut rand::rng()).map_err(to_py_err)
             }
         },
     }
@@ -584,7 +584,7 @@ fn build_armored_message(
                 )?;
                 apply_signatures(&mut builder, &signatures);
                 builder
-                    .to_armored_string(rand::thread_rng(), armor_options)
+                    .to_armored_string(&mut rand::rng(), armor_options)
                     .map_err(to_py_err)
             }
             EncryptionConfig::SeipdV1 {
@@ -594,7 +594,7 @@ fn build_armored_message(
                 passwords,
             } => {
                 let mut builder = PgpMessageBuilder::from_bytes(name, data)
-                    .seipd_v1(rand::thread_rng(), symmetric_algorithm);
+                    .seipd_v1(&mut rand::rng(), symmetric_algorithm);
                 apply_common_builder_options(
                     &mut builder,
                     partial_chunk_size,
@@ -612,7 +612,7 @@ fn build_armored_message(
                 apply_recipients_v1(&mut builder, &recipients)?;
                 apply_passwords_v1(&mut builder, &passwords)?;
                 builder
-                    .to_armored_string(rand::thread_rng(), armor_options)
+                    .to_armored_string(&mut rand::rng(), armor_options)
                     .map_err(to_py_err)
             }
             EncryptionConfig::SeipdV2 {
@@ -624,7 +624,7 @@ fn build_armored_message(
                 passwords,
             } => {
                 let mut builder = PgpMessageBuilder::from_bytes(name, data).seipd_v2(
-                    rand::thread_rng(),
+                    &mut rand::rng(),
                     symmetric_algorithm,
                     aead_algorithm,
                     chunk_size,
@@ -646,7 +646,7 @@ fn build_armored_message(
                 apply_recipients_v2(&mut builder, &recipients)?;
                 apply_passwords_v2(&mut builder, &passwords)?;
                 builder
-                    .to_armored_string(rand::thread_rng(), armor_options)
+                    .to_armored_string(&mut rand::rng(), armor_options)
                     .map_err(to_py_err)
             }
         },
@@ -664,7 +664,7 @@ fn build_armored_message(
                     )?;
                     apply_signatures(&mut builder, &signatures);
                     builder
-                        .to_armored_string(rand::thread_rng(), armor_options)
+                        .to_armored_string(&mut rand::rng(), armor_options)
                         .map_err(to_py_err)
                 }
                 EncryptionConfig::SeipdV1 {
@@ -674,7 +674,7 @@ fn build_armored_message(
                     passwords,
                 } => {
                     let mut builder = PgpMessageBuilder::from_reader(name, reader)
-                        .seipd_v1(rand::thread_rng(), symmetric_algorithm);
+                        .seipd_v1(&mut rand::rng(), symmetric_algorithm);
                     apply_common_builder_options(
                         &mut builder,
                         partial_chunk_size,
@@ -692,7 +692,7 @@ fn build_armored_message(
                     apply_recipients_v1(&mut builder, &recipients)?;
                     apply_passwords_v1(&mut builder, &passwords)?;
                     builder
-                        .to_armored_string(rand::thread_rng(), armor_options)
+                        .to_armored_string(&mut rand::rng(), armor_options)
                         .map_err(to_py_err)
                 }
                 EncryptionConfig::SeipdV2 {
@@ -704,7 +704,7 @@ fn build_armored_message(
                     passwords,
                 } => {
                     let mut builder = PgpMessageBuilder::from_reader(name, reader).seipd_v2(
-                        rand::thread_rng(),
+                        &mut rand::rng(),
                         symmetric_algorithm,
                         aead_algorithm,
                         chunk_size,
@@ -726,7 +726,7 @@ fn build_armored_message(
                     apply_recipients_v2(&mut builder, &recipients)?;
                     apply_passwords_v2(&mut builder, &passwords)?;
                     builder
-                        .to_armored_string(rand::thread_rng(), armor_options)
+                        .to_armored_string(&mut rand::rng(), armor_options)
                         .map_err(to_py_err)
                 }
             }
@@ -743,7 +743,7 @@ fn build_armored_message(
                 )?;
                 apply_signatures(&mut builder, &signatures);
                 builder
-                    .to_armored_string(rand::thread_rng(), armor_options)
+                    .to_armored_string(&mut rand::rng(), armor_options)
                     .map_err(to_py_err)
             }
             EncryptionConfig::SeipdV1 {
@@ -753,7 +753,7 @@ fn build_armored_message(
                 passwords,
             } => {
                 let mut builder = PgpMessageBuilder::from_file(path)
-                    .seipd_v1(rand::thread_rng(), symmetric_algorithm);
+                    .seipd_v1(&mut rand::rng(), symmetric_algorithm);
                 apply_common_builder_options(
                     &mut builder,
                     partial_chunk_size,
@@ -771,7 +771,7 @@ fn build_armored_message(
                 apply_recipients_v1(&mut builder, &recipients)?;
                 apply_passwords_v1(&mut builder, &passwords)?;
                 builder
-                    .to_armored_string(rand::thread_rng(), armor_options)
+                    .to_armored_string(&mut rand::rng(), armor_options)
                     .map_err(to_py_err)
             }
             EncryptionConfig::SeipdV2 {
@@ -783,7 +783,7 @@ fn build_armored_message(
                 passwords,
             } => {
                 let mut builder = PgpMessageBuilder::from_file(path).seipd_v2(
-                    rand::thread_rng(),
+                    &mut rand::rng(),
                     symmetric_algorithm,
                     aead_algorithm,
                     chunk_size,
@@ -805,7 +805,7 @@ fn build_armored_message(
                 apply_recipients_v2(&mut builder, &recipients)?;
                 apply_passwords_v2(&mut builder, &passwords)?;
                 builder
-                    .to_armored_string(rand::thread_rng(), armor_options)
+                    .to_armored_string(&mut rand::rng(), armor_options)
                     .map_err(to_py_err)
             }
         },
@@ -913,7 +913,7 @@ impl MessageBuilder {
         config.encryption = EncryptionConfig::SeipdV1 {
             symmetric_algorithm,
             session_key: symmetric_algorithm
-                .new_session_key(rand::thread_rng())
+                .new_session_key(&mut rand::rng())
                 .as_ref()
                 .to_vec(),
             recipients: Vec::new(),
@@ -943,7 +943,7 @@ impl MessageBuilder {
                 .map(|chunk_size| chunk_size.0)
                 .unwrap_or_default(),
             session_key: symmetric_algorithm
-                .new_session_key(rand::thread_rng())
+                .new_session_key(&mut rand::rng())
                 .as_ref()
                 .to_vec(),
             recipients: Vec::new(),
